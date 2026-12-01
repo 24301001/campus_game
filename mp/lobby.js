@@ -240,9 +240,15 @@
   /* BUG-26：访客凭据仅留在当前页面内存。刷新后无法恢复原身份。 */
   async function soloSignIn(){
     const guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};
-    await api('/register',{method:'POST',body:JSON.stringify(guest)});
+    if(!cap.ticket){
+      if(authMode!=='register')setAuthMode('register');
+      throw Error('请先完成滑块验证，再点击暂时单机游览');
+    }
+    try{await api('/register',{method:'POST',body:JSON.stringify({...guest,captchaTicket:cap.ticket})})}
+    finally{cap.ticket='';capLoad()}
     const result=await api('/login',{method:'POST',body:JSON.stringify(guest)});
     token=result.token;me=result.user;look=me.look;soloMode=true;
+    try{sessionStorage.setItem('mpGuest',result.token)}catch{}
     try{localStorage.setItem('mpNickname',guest.nickname)}catch{}
     return result;
   }
@@ -1790,6 +1796,20 @@
   if (/[?&]story=1(?:&|$)/.test(location.search)) {
     soloMode = true; hideAuth(); soloUi('剧情模式 · 单人游玩');
     if (token) { api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(function(p){ if(p&&p.admin){location.replace('/admin.html');return} me=p;look=p.look;profiles.set(p.id,p);try{localStorage.setItem('mpNickname',p.nickname)}catch(e){} }).catch(function(){}) }
+    return;
+  }
+  let guestToken='';
+  try{guestToken=sessionStorage.getItem('mpGuest')||''}catch{}
+  if(!token&&guestToken){
+    token=guestToken;
+    api('/profile/me',{timeout:8000}).then(profile=>{
+      if(token!==guestToken)return;
+      me=profile;look=profile.look;soloMode=true;soloUi();
+    }).catch(error=>{
+      if(token!==guestToken)return;
+      token='';
+      showAuth('暂时无法恢复游客身份：'+error.message+'。网络恢复后可刷新重试。');
+    });
     return;
   }
   if(token){api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(p=>{if(p.admin){location.replace('/admin.html');return}me=p;look=p.look;profiles.set(p.id,p);localStorage.setItem('mpNickname',p.nickname);showLookPrompt=L.isDefault(look);connect()}).catch(()=>{clearAccountState();showAuth()})}else showAuth();
