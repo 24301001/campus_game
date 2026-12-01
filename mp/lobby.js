@@ -946,14 +946,18 @@
     $('mpForumDetailError').textContent='';
     loadForumDetail(id);
   }
+  let forumDetailSeq=0;
   async function loadForumDetail(id){
-    if(!token)return;
+    if(!token||Number(forumDetailId)!==Number(id)||$('mpForum').hidden)return;
+    const seq=++forumDetailSeq,requestToken=token;
+    const current=()=>seq===forumDetailSeq&&requestToken===token&&
+      !$('mpForum').hidden&&!$('mpForumDetail').hidden&&Number(forumDetailId)===Number(id);
     try{
       const post=await api('/forum/posts/'+id,{timeout:12000});
-      if($('mpForumDetail').hidden||Number(forumDetailId)!==Number(id))return;
+      if(!current())return;
       renderForumDetail(post);
     }catch(e){
-      if(Number(forumDetailId)===Number(id))$('mpForumDetailError').textContent=e.message;
+      if(current())$('mpForumDetailError').textContent=e.message;
     }
   }
   function renderForumDetail(post){
