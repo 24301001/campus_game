@@ -830,7 +830,10 @@
     for(const a of [...boardItems].reverse()){const item=document.createElement('div');item.className='mp-post';const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;body.append(meta,content);item.append(av,body);list.append(item)}
     list.scrollTop=0;
   }
-  function openBoard(){if(!MP.connected)return;closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();socketSend({type:'announce.list',limit:50});$('mpBoardInput').focus()}
+  function openBoard(){closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();
+    const sent=MP.connected&&socketSend({type:'announce.list',limit:50});
+    $('mpBoardError').textContent=sent?'':'连接已断开，恢复网络后请重新打开留言板';
+    if(sent)$('mpBoardInput').focus()}
 
   /* --- 🗣 校园论坛 ---------------------------------------------------------
      帖子 / 评论 / 点赞都在服务端三张表里（mp_forum_*），打开面板拉一次列表；
