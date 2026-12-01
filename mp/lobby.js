@@ -1122,6 +1122,12 @@
   function openTask(){closeTopPanels('mpTask');$('mpTask').hidden=false;renderTask();loadTask()}
   async function loadTask(){if(!token)return;try{setTask(await api('/task/me'))}catch{}}
   function setTask(state){if(!state)return;taskState=state;renderTask();runHudUpdate()}
+  /* 跨北京时间零点：页面不关就一直揣着昨天的 taskState，喂猫/乐跑的守卫会拿
+     昨天的额度拦人（BUG-29）。bjToday() 与服务端 day_text() 同一算法（UTC+8 取日期），
+     对不上就是旧账——定时 15 秒对一次表，对不上就重新拉一次（没跨天不发请求）。 */
+  function bjToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10)}
+  function taskStale(){return !!(token&&taskState&&taskState.day&&taskState.day!==bjToday())}
+  setInterval(()=>{if(taskStale())loadTask()},15000);
 
   /* --- 🌀 传送门 ----------------------------------------------------------
      四颗按钮一键站到楼门口。位置**现算**：拿楼名在 CAMPUS 里找那一行，再用
@@ -1283,7 +1289,8 @@
     runHudUpdate();
   }
   function completeLap(){
-    if(taskState&&taskState.runFood)return;  // 今天的乐跑已经领过了，不用再上报
+    if(taskStale()){loadTask()}   // 跨了零点：昨天的"已领过"不作数，重新拉账，圈照报（服务端按当天记账）
+    else if(taskState&&taskState.runFood)return;  // 今天的乐跑已经领过了，不用再上报
     socketSend({type:'task.lap'});
   }
   function runHudUpdate(){
@@ -1692,6 +1699,7 @@
     if(typeof inner!=='function'||inner.__mpFoodGuard)return;
     const guarded=function(c){
       if(token&&!taskState){loadTask();return 'nofood';}
+      if(taskStale()){loadTask();return 'nofood';}  // 跨了零点的旧账不可信：先刷新，这一口先不吃
       if(taskState&&taskState.foodLeft<=0)return 'nofood';
       const outer=feedDepth===0;
       feedDepth++;
@@ -1705,7 +1713,7 @@
   }
   wrapCatFeed();
   window.addEventListener('load',wrapCatFeed);
-  window.MPTask={noFood(){return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
+  window.MPTask={noFood(){if(taskStale()){loadTask();return true}return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
   bindHits(cv,false);bindHits(ctrCv,true);
   $('mpLoginTab').onclick=()=>setAuthMode('login');$('mpRegisterTab').onclick=()=>setAuthMode('register');$('mpAuthForm').onsubmit=submitAuth;$('mpSolo').onclick=async()=>{
     const button=$('mpSolo');button.disabled=true;$('mpAuthError').textContent='';

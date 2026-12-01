@@ -3183,6 +3183,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/mp/profile/me":
                     return self.send_json(200, public_profile(u["id"], u["id"]))
                 if path == "/api/mp/task/me":
+                    # 页面开着跨零点的用户不会重新登录，"当天第一次进来"的那份粮没人发；
+                    # 第一次来查任务就算"当天进来"，在这里补发（重复调用不叠加，天花板仍是 2 份/天）。
+                    daily_grant(u["id"], "login")
                     return self.send_json(200, daily_state(u["id"]))
                 if path == "/api/mp/forum/posts":
                     try:
