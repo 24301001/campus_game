@@ -957,7 +957,10 @@
     }
   }
   function renderForumDetail(post){
-    const box=$('mpForumDetailBody');box.replaceChildren();
+    const container=$('mpForumDetailBody');
+    const scrollTop=container.scrollTop;
+    const currentForm=container.querySelector('.mp-forum-comment-form');
+    const box=document.createDocumentFragment();
     const isOwner=!!me&&Number(me.id)===Number(post.userId);
     const author=document.createElement('div');author.className='mp-forum-detail-author';
     const details=document.createElement('div');
@@ -1003,6 +1006,12 @@
       body.append(meta,text);row.append(forumAvatar(c.look,c.userId,c.online),body);list.append(row);
     }
     box.append(list);
+    if(currentForm){
+      for(const child of Array.from(container.children))if(child!==currentForm)child.remove();
+      container.insertBefore(box,currentForm);
+      container.scrollTop=scrollTop;
+      return;
+    }
     const form=document.createElement('form');form.className='mp-forum-comment-form';
     const input=document.createElement('textarea');input.className='mp-field';input.maxLength=FORUM_COMMENT_MAX;input.rows=2;input.placeholder='写留言…（Enter 发送）';
     const send=document.createElement('button');send.type='submit';send.className='mp-primary';send.textContent='发送';
@@ -1021,7 +1030,8 @@
     };
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}};
     box.append(form);
-    box.scrollTop=0;
+    container.replaceChildren(box);
+    container.scrollTop=0;
   }
   async function setForumCommentPin(postId,comment,button){
     if(!token||button?.disabled)return;
