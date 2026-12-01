@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/bjtu-logo.svg" alt="北京交通大学" width="360">
+
 # 像素校园 · Pixel Campus
 
 **北京交通大学 · 一砖一瓦用代码画出来的校园**
@@ -35,6 +37,30 @@
 ![北京交通大学像素校园全景](assets/overview.png)
 
 *西边老操场与篮球场、中间明湖与教学区、东边田径场和逸夫楼 —— 一次截完整的校园*
+
+---
+
+## 🧰 技术栈
+
+<div align="center">
+
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![HTML5 Canvas](https://img.shields.io/badge/HTML5-Canvas-E34F26?style=flat-square&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
+![Nginx](https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white)
+![WebSocket](https://img.shields.io/badge/WebSocket-010101?style=flat-square&logo=websocket&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=threedotjs&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+
+<br>
+
+<img src="assets/crowdsec.svg" width="22" height="22" alt="CrowdSec"> **CrowdSec**　
+<img src="assets/safeline.svg" width="22" height="22" alt="SafeLine"> **长亭雷池 SafeLine**
+
+</div>
 
 ---
 
