@@ -420,3 +420,22 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
    左边再占 210 只会把窗口撑得更宽更挤；窗口收回 370 的单栏。 */
 #mpRoot #mpAuth.mp-auth-reg{width:min(370px,100%)}
 #mpRoot #mpAuth.mp-auth-reg .mp-auth-art{display:none}
+
+/* forum-composer-sticky */
+#mpRoot #mpForumDetail:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#mpRoot #mpForumDetailBody {
+  min-height: 0;
+}
+#mpRoot #mpForumDetailBody > .mp-forum-comment-form {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #f2e4c6;
+  border-top-color: var(--w-line, var(--mp-line));
+}
+#mpRoot #mpForumDetailBody > .mp-forum-comment-form textarea {
+  min-width: 0;
+}
