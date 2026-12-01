@@ -854,7 +854,9 @@
     btn.onclick=e=>{e.stopPropagation();showProfile(id)};
     return btn;
   }
+  let forumDetailSeq=0;
   function forumSetView(view){
+    forumDetailSeq++;
     $('mpForumListView').hidden=view!=='list';
     $('mpForumCompose').hidden=view!=='compose';
     $('mpForumDetail').hidden=view!=='detail';
@@ -953,7 +955,6 @@
     $('mpForumDetailError').textContent='';
     loadForumDetail(id);
   }
-  let forumDetailSeq=0;
   async function loadForumDetail(id){
     if(!token||Number(forumDetailId)!==Number(id)||$('mpForum').hidden)return;
     const seq=++forumDetailSeq,requestToken=token;
