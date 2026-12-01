@@ -101,7 +101,9 @@ function setBadge(txt) { badge().textContent = txt; }
 
 /* ---------------------------------------------------------------- 房间码 */
 function readRoom() {
-  const q = new URLSearchParams(location.search).get('room');
+  const qs = new URLSearchParams(location.search);
+  // 邀请链接历史上用过 invite=，老入口和邀请脚本仍可能发这个参数名。
+  const q = qs.get('room') || qs.get('invite');
   if (q) return q.trim().toUpperCase().slice(0, 8);
   // 没给就自己生成一个并写回地址栏，这样把地址发给同学就是同一间房
   const s = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
