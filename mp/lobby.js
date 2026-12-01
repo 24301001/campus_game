@@ -240,9 +240,15 @@
   /* BUG-26：访客凭据仅留在当前页面内存。刷新后无法恢复原身份。 */
   async function soloSignIn(){
     const guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};
-    await api('/register',{method:'POST',body:JSON.stringify(guest)});
+    if(!cap.ticket){
+      if(authMode!=='register')setAuthMode('register');
+      throw Error('请先完成滑块验证，再点击暂时单机游览');
+    }
+    try{await api('/register',{method:'POST',body:JSON.stringify({...guest,captchaTicket:cap.ticket})})}
+    finally{cap.ticket='';capLoad()}
     const result=await api('/login',{method:'POST',body:JSON.stringify(guest)});
     token=result.token;me=result.user;look=me.look;soloMode=true;
+    try{sessionStorage.setItem('mpGuest',result.token)}catch{}
     try{localStorage.setItem('mpNickname',guest.nickname)}catch{}
     return result;
   }
@@ -799,7 +805,8 @@
     });
     for(const id of missing.slice(0,20)){
       chatListLoading.add(id);
-      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{});
+      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{})
+        .finally(()=>chatListLoading.delete(id));
     }
     for(const row of rows){
       const p=chatProfile(row.id);
@@ -830,7 +837,10 @@
     for(const a of [...boardItems].reverse()){const item=document.createElement('div');item.className='mp-post';const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;body.append(meta,content);item.append(av,body);list.append(item)}
     list.scrollTop=0;
   }
-  function openBoard(){if(!MP.connected)return;closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();socketSend({type:'announce.list',limit:50});$('mpBoardInput').focus()}
+  function openBoard(){closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();
+    const sent=MP.connected&&socketSend({type:'announce.list',limit:50});
+    $('mpBoardError').textContent=sent?'':'连接已断开，恢复网络后请重新打开留言板';
+    if(sent)$('mpBoardInput').focus()}
 
   /* --- 🗣 校园论坛 ---------------------------------------------------------
      帖子 / 评论 / 点赞都在服务端三张表里（mp_forum_*），打开面板拉一次列表；
@@ -943,18 +953,25 @@
     $('mpForumDetailError').textContent='';
     loadForumDetail(id);
   }
+  let forumDetailSeq=0;
   async function loadForumDetail(id){
-    if(!token)return;
+    if(!token||Number(forumDetailId)!==Number(id)||$('mpForum').hidden)return;
+    const seq=++forumDetailSeq,requestToken=token;
+    const current=()=>seq===forumDetailSeq&&requestToken===token&&
+      !$('mpForum').hidden&&!$('mpForumDetail').hidden&&Number(forumDetailId)===Number(id);
     try{
       const post=await api('/forum/posts/'+id,{timeout:12000});
-      if($('mpForumDetail').hidden||Number(forumDetailId)!==Number(id))return;
+      if(!current())return;
       renderForumDetail(post);
     }catch(e){
-      if(Number(forumDetailId)===Number(id))$('mpForumDetailError').textContent=e.message;
+      if(current())$('mpForumDetailError').textContent=e.message;
     }
   }
   function renderForumDetail(post){
-    const box=$('mpForumDetailBody');box.replaceChildren();
+    const container=$('mpForumDetailBody');
+    const scrollTop=container.scrollTop;
+    const currentForm=container.querySelector('.mp-forum-comment-form');
+    const box=document.createDocumentFragment();
     const isOwner=!!me&&Number(me.id)===Number(post.userId);
     const author=document.createElement('div');author.className='mp-forum-detail-author';
     const details=document.createElement('div');
@@ -1000,6 +1017,12 @@
       body.append(meta,text);row.append(forumAvatar(c.look,c.userId,c.online),body);list.append(row);
     }
     box.append(list);
+    if(currentForm){
+      for(const child of Array.from(container.children))if(child!==currentForm)child.remove();
+      container.insertBefore(box,currentForm);
+      container.scrollTop=scrollTop;
+      return;
+    }
     const form=document.createElement('form');form.className='mp-forum-comment-form';
     const input=document.createElement('textarea');input.className='mp-field';input.maxLength=FORUM_COMMENT_MAX;input.rows=2;input.placeholder='写留言…（Enter 发送）';
     const send=document.createElement('button');send.type='submit';send.className='mp-primary';send.textContent='发送';
@@ -1018,7 +1041,8 @@
     };
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}};
     box.append(form);
-    box.scrollTop=0;
+    container.replaceChildren(box);
+    container.scrollTop=0;
   }
   async function setForumCommentPin(postId,comment,button){
     if(!token||button?.disabled)return;
@@ -1366,7 +1390,21 @@
   }
   /* 断线时也允许打开：先用本地留底把窗口画出来，连上之后 welcome 那一段会再拉一次服务端记录。 */
   function openChat(id){if(!me||Number(id)===Number(me.id))return;chatWith=Number(id);$('mpChatList').hidden=true;chatUnread.delete(Number(id));updateChatBadge();$('mpBoard').hidden=true;$('mpNearby').hidden=true;$('mpChat').hidden=false;$('mpChatError').textContent='';const cp=profiles.get(chatWith);if(!cp||!cp.look){ensureProfile(chatWith).then(()=>{if(chatWith===Number(id))renderChat()}).catch(()=>{})}renderChat();if(MP.connected)socketSend({type:'chat.history',withUser:chatWith,limit:30});$('mpChatInput').focus();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
-  async function ensureProfile(id){const p=await api('/profile/'+id);profiles.set(id,p);return p}
+  async function ensureProfile(id){
+    const requestToken=token;
+    for(let attempt=0;;attempt++){
+      try{
+        const profile=await api('/profile/'+id,{timeout:8000});
+        if(requestToken!==token)throw Error('登录状态已变更');
+        profiles.set(id,profile);
+        return profile;
+      }catch(error){
+        if(attempt||requestToken!==token||navigator.onLine===false)throw error;
+        await new Promise(resolve=>setTimeout(resolve,600));
+        if(requestToken!==token)throw error;
+      }
+    }
+  }
   /* 学院不手填：名单由服务端下发（本校真实院系），下拉里选一个；
      账号里原来手写过的旧值保留成一项，但提示重新选择，保存时服务端只认名单内的值。 */
   let collegeList=null;
@@ -1748,6 +1786,7 @@
      （冒泡阶段 root 比 window/document 晚，输入框和头像的监听都已经跑完）。 */
   window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('mpTutorial').hidden)$('mpTutorial').hidden=true;else if(!$('mpMenu').hidden)$('mpMenu').hidden=true;else if(!$('mpProfileShade').hidden)closeProfile();else if(!$('mpLookShade').hidden)closeLookPanel();else if(!$('mpChat').hidden)closeChat();else if(!$('mpForum').hidden){if(!$('mpForumCompose').hidden||!$('mpForumDetail').hidden)forumSetView('list');else $('mpForum').hidden=true}else if(!$('mpNotice').hidden)$('mpNotice').hidden=true;else if(!$('mpPortal').hidden)$('mpPortal').hidden=true;else if(!$('mpPulse').hidden)closePulse();else if(!$('mpChatList').hidden)closeChatList();else if(!$('mpBoard').hidden)$('mpBoard').hidden=true;else if(!$('mpTask').hidden)$('mpTask').hidden=true;else if(!$('mpOnline').hidden)closeOnline();return}if(e.target.closest?.('#mpRoot')){for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0;return}if(e.key.toLowerCase()==='p'&&MP.connected){showProfile(me.id);e.preventDefault();e.stopImmediatePropagation()}},true);
   root.addEventListener('keydown',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
+  root.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});
   root.addEventListener('keyup',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
   window.addEventListener('online',()=>{if(token&&!MP.connected&&!soloMode){clearTimeout(reconnectTimer);retries=0;connect()}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!MP.connected&&!soloMode&&(!ws||ws.readyState>1)){clearTimeout(reconnectTimer);connect()}});
@@ -1757,6 +1796,20 @@
   if (/[?&]story=1(?:&|$)/.test(location.search)) {
     soloMode = true; hideAuth(); soloUi('剧情模式 · 单人游玩');
     if (token) { api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(function(p){ if(p&&p.admin){location.replace('/admin.html');return} me=p;look=p.look;profiles.set(p.id,p);try{localStorage.setItem('mpNickname',p.nickname)}catch(e){} }).catch(function(){}) }
+    return;
+  }
+  let guestToken='';
+  try{guestToken=sessionStorage.getItem('mpGuest')||''}catch{}
+  if(!token&&guestToken){
+    token=guestToken;
+    api('/profile/me',{timeout:8000}).then(profile=>{
+      if(token!==guestToken)return;
+      me=profile;look=profile.look;soloMode=true;soloUi();
+    }).catch(error=>{
+      if(token!==guestToken)return;
+      token='';
+      showAuth('暂时无法恢复游客身份：'+error.message+'。网络恢复后可刷新重试。');
+    });
     return;
   }
   if(token){api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(p=>{if(p.admin){location.replace('/admin.html');return}me=p;look=p.look;profiles.set(p.id,p);localStorage.setItem('mpNickname',p.nickname);showLookPrompt=L.isDefault(look);connect()}).catch(()=>{clearAccountState();showAuth()})}else showAuth();
