@@ -22,10 +22,13 @@
   root.innerHTML=`
     <div id="mpStatus" role="status" aria-live="polite" hidden></div>
     <button id="mpSelf" type="button" hidden title="个人中心"></button>
+    <button id="mpMobileTools" type="button" aria-expanded="false" aria-label="打开校园功能" hidden>☰ 功能</button>
     <button id="mpSprite" type="button" hidden>🧍 玩家精灵</button>
     <button id="mpSummonGuard" type="button" hidden>📣 呼叫老丁</button>
     <button id="mpTaskToggle" type="button" hidden>📋 每日任务</button>
     <button id="mpPortalToggle" type="button" hidden>🌀 传送门</button>
+    <button id="mpChatToggle" type="button" hidden>💬 我的聊天<span id="mpChatUnread" hidden>0</span></button>
+    <button id="mpWeatherToggle" type="button" hidden>🌤 天气</button>
     <button id="mpSoloCanteen" type="button" hidden>🍜 进入食堂</button>
     <button id="mpSoloExit" type="button" hidden>退出单机 · 登录</button>
     <!-- 右上角两颗：公告（企划组发，只报更新）｜留言板（全校谁都能发）。
@@ -33,6 +36,8 @@
          ⚠️ 两颗包在一个 flex 容器里，不要各自绝对定位 —— 按钮宽度会随未读数、字体变，
             写死 right 的两颗迟早叠在一起。 -->
     <div id="mpTopBtns" hidden>
+      <button id="mpTutorialToggle" type="button" title="游玩教程">📜<span class="mp-btn-txt"> 游玩教程</span></button>
+      <button id="mpForumToggle" type="button" title="校园论坛">🗣<span class="mp-btn-txt"> 论坛</span></button>
       <button id="mpNoticeToggle" type="button">📢<span class="mp-btn-txt"> 公告</span><span id="mpNoticeDot" hidden>●</span></button>
       <button id="mpBoardToggle" type="button">📌<span class="mp-btn-txt"> 留言板</span><span id="mpUnread" hidden>0</span></button>
       <button id="mpOnlineToggle" type="button" title="当前在线">👥<span class="mp-btn-txt"> 在线</span><span id="mpOnlineNum">0</span></button>
@@ -64,6 +69,76 @@
       <div id="mpPulseBody"><div class="mp-empty">正在读取…</div></div>
       <div class="mp-notice-foot">每 20 秒自动刷新 · 只显示最近 7 天的公开数字</div>
     </section>
+    <section id="mpTutorial" class="mp-tut" hidden aria-label="游玩教程">
+      <div class="mp-tut-shade" data-close="1"></div>
+      <div class="mp-tut-board" role="dialog" aria-modal="true" aria-label="像素校园游玩指南">
+        <i class="mp-tut-nail tl"></i><i class="mp-tut-nail tr"></i><i class="mp-tut-nail bl"></i><i class="mp-tut-nail br"></i>
+        <div class="mp-tut-paper">
+          <button class="mp-tut-close" id="mpTutorialClose" aria-label="关闭">×</button>
+          <div class="mp-tut-grain"></div>
+          <div class="mp-tut-fold"></div>
+          <div class="mp-tut-scroll">
+            <h2>像素校园 · 游玩指南</h2>
+            <p class="sub">北京交通大学 · 校园漫游</p>
+
+            <h3>这是什么</h3>
+            <p>像素校园是一个可以联机逛的校园小世界：散步、进楼、聊天，也可以喂猫、跑步、打球，或去游戏厅玩一局。</p>
+
+            <h3>怎么开始</h3>
+            <ul>
+              <li>输入昵称和密码，创建或登录你的角色。</li>
+              <li>用方向键或 W A S D 在地图上移动。</li>
+              <li>走到楼门口按 F 进门；靠近同学或老师按 E 说话。</li>
+              <li>右上角有论坛、公告、留言板、在线四个入口。</li>
+              <li>滚轮或 + / - 缩放，按 0 回到默认；按 Esc 关闭面板。</li>
+            </ul>
+
+            <h3>校园里能做什么</h3>
+            <ul>
+              <li>逛建筑：教学楼、图书馆、食堂、体育馆、操场，进楼看看教室里在做什么。</li>
+              <li>交朋友：论坛发帖、留言板留言、私信、看大家的主页和动态。</li>
+              <li>每日任务：每天领一份猫粮；去操场跑满五圈，还能再领一份。</li>
+              <li>喂猫与图鉴：校园里的猫可以喂，喂过的会记进猫猫图鉴。</li>
+              <li>运动与游戏：乐跑、羽毛球、篮球，游戏厅里还有牌局。</li>
+            </ul>
+
+            <h3>小提示</h3>
+            <p>名字和密码记好，下次回来还是你。人多时看「在线」，有问题去论坛或留言板说一声。</p>
+
+            <div class="sign">
+              <span>欢迎来到像素校园，祝你逛得开心</span>
+              <i class="mp-tut-seal">像素<br>校园</i>
+            </div>
+          </div>
+          <div class="mp-tut-hint">向下滑动可看完整指南 ↓</div>
+        </div>
+      </div>
+    </section>
+    <section id="mpForum" class="mp-panel" hidden aria-label="校园论坛">
+      <div class="mp-head"><span class="mp-title" id="mpForumTitle">校园论坛</span><button class="mp-icon" id="mpForumClose" aria-label="关闭论坛">×</button></div>
+      <div id="mpForumListView" class="mp-forum-view">
+        <div class="mp-forum-bar">
+          <span class="mp-muted" id="mpForumCount"></span>
+          <button type="button" id="mpForumRefresh" class="mp-secondary" title="刷新帖子">↻</button>
+          <button type="button" id="mpForumNew" class="mp-primary">＋ 发帖</button>
+        </div>
+        <div id="mpForumList"><div class="mp-empty">正在读取帖子…</div></div>
+        <div class="mp-notice-foot">置顶优先，其余按时间倒序 · 点开可以留言和点赞</div>
+      </div>
+      <div id="mpForumCompose" class="mp-forum-view" hidden>
+        <form id="mpForumForm">
+          <label class="mp-forum-label">标题<input id="mpForumTitleInput" class="mp-field" maxlength="60" placeholder="给帖子起个标题（1–60 字）" required></label>
+          <label class="mp-forum-label">正文<textarea id="mpForumContent" class="mp-field" maxlength="2000" rows="6" placeholder="写点什么…（1–2000 字）" required></textarea></label>
+          <div class="mp-forum-actions"><button type="button" id="mpForumCancel" class="mp-secondary">取消</button><button class="mp-primary" id="mpForumSubmit">发布</button></div>
+          <div id="mpForumError" class="mp-error" role="alert"></div>
+        </form>
+      </div>
+      <div id="mpForumDetail" class="mp-forum-view" hidden>
+        <div class="mp-forum-bar"><button type="button" id="mpForumBack" class="mp-secondary">← 返回列表</button></div>
+        <div id="mpForumDetailBody"></div>
+        <div id="mpForumDetailError" class="mp-error" role="alert" style="padding:0 12px 8px"></div>
+      </div>
+    </section>
     <section id="mpBoard" class="mp-panel" hidden aria-label="留言板">
       <div class="mp-head"><span class="mp-title">留言板 · 全校</span><button class="mp-icon" id="mpBoardClose" aria-label="关闭留言板">×</button></div>
       <div id="mpBoardList"><div class="mp-empty">还没有人留言，说第一句吧。</div></div>
@@ -75,6 +150,10 @@
       <div id="mpChatLog"></div>
       <form id="mpChatForm"><textarea id="mpChatInput" class="mp-field" maxlength="500" rows="1" placeholder="输入消息，Enter 发送" aria-label="私聊消息"></textarea><button class="mp-primary">发送</button></form>
       <div id="mpChatError" class="mp-error" role="alert" style="padding:0 10px"></div>
+    </section>
+    <section id="mpChatList" class="mp-panel" hidden aria-label="我的聊天">
+      <div class="mp-head"><span class="mp-title">💬 我的聊天</span><button class="mp-icon" id="mpChatListClose" aria-label="关闭我的聊天">×</button></div>
+      <div id="mpChatListBody"></div>
     </section>
     <div id="mpAuthShade" hidden><section id="mpAuth" class="mp-panel" aria-label="大厅登录">
       <div class="mp-auth-art" aria-hidden="true"><div class="mp-auth-stage"><canvas id="mpAuthArt"></canvas></div><p class="mp-auth-tip" id="mpAuthTip"></p><div class="mp-auth-dots" id="mpAuthDots"><i class="on"></i><i></i><i></i><i></i></div></div>
@@ -101,12 +180,29 @@
     `;
   document.body.append(root);
   const $=id=>document.getElementById(id), tokenKey='mpToken';
-  let token='',me=null,ws=null,chatWith=null,authMode='login',authLook=null,showLookPrompt=false,retries=0,reconnectTimer=0,connectTimer=0,pingTimer=0,moveAt=0,lastMove='',scene='out',unread=0,menuUser=null,menuAnchor=null,boardSending='',nearUser=null,profileUser=null,guardReady=false,guardOpening=false,soloMode=false,offlineSolo=false,allowReconnect=true,lastRx=0,netTimer=0;
+  $('mpMobileTools').addEventListener('click',()=>{
+    const open=root.classList.toggle('mp-mobile-tools-open');
+    $('mpMobileTools').setAttribute('aria-expanded',String(open));
+    $('mpMobileTools').textContent=open?'× 收起':'☰ 功能';
+  });
+  for(const id of ['mpSprite','mpSummonGuard','mpTaskToggle','mpPortalToggle','mpChatToggle','mpWeatherToggle'])
+    $(id).addEventListener('click',()=>{
+      root.classList.remove('mp-mobile-tools-open');
+      $('mpMobileTools').setAttribute('aria-expanded','false');
+      $('mpMobileTools').textContent='☰ 功能';
+    });
+  let token='',me=null,ws=null,chatWith=null,authMode='login',authLook=null,showLookPrompt=false,retries=0,reconnectTimer=0,connectTimer=0,pingTimer=0,moveAt=0,lastMove='',scene='out',unread=0,chatUnread=new Map(),menuUser=null,menuAnchor=null,boardSending='',nearUser=null,profileUser=null,guardReady=false,guardOpening=false,soloMode=false,offlineSolo=false,allowReconnect=true,lastRx=0,netTimer=0;
+  const chatListLoading=new Set();
   const peers=new Map(),profiles=new Map(),chatCache=new Map(),pending=new Map(),seenMsgs=new Set(),chatMore=new Map(),chatOldest=new Map();
   /* 拉黑名单：服务端在 welcome 里一次性下发，之后每次拉黑/解除都整份替换。
      没发出去的私聊用一个很大的假 msgId 排在最后，气泡旁边打红感叹号。 */
   let blocks=new Set(),failedSeq=0;
+  /* 联机鸭子状态：服务器 10 Hz 广播 {list:[{x,y,dir,bite,land,tgt}]}。
+     地图的 animateWater 每帧读它做插值，联机时不再本地各算一份（2026-11-25）。 */
+  let duckNet=null;
   let boardItems=[],look=L.fallback,boardTimer=0,menuAt=0;
+  /* 论坛：列表、详情、防抖刷新和发送锁。帖子正文只在详情里拉，列表只拿摘要。 */
+  let forumItems=[],forumDetailId=0,forumTimer=0,forumBusy=false,forumSeq=0,reportCtx=null;
   let taskState=null,onlineUsers=[],onlineTimer=0,runHudKey='',pulseTimer=0;
   let statusTimer=0;
   /* keep=false 的那条到点先淡出再收起；keep=true 是"连接中断，正在重连…"这类要一直挂着的状态。
@@ -125,15 +221,26 @@
   }
   function scheduleReconnect(){if(!allowReconnect||!token)return;enterOfflineSolo();retries++;clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,Math.min(30000,1000*2**Math.min(retries-1,5)))}
   function authHeader(){return {'Content-Type':'application/json',Authorization:'Bearer '+token}}
-  async function api(path,options={}){const r=await fetch('/api/mp'+path,{...options,headers:{...authHeader(),...(options.headers||{})}});let data=await r.json();if(!r.ok)throw Error(data.error||'请求失败');return data}
+  async function api(path,options={}){
+    const {timeout=0,...rest}=options;
+    let ctrl=null,timer=0;
+    if(timeout){ctrl=new AbortController();rest.signal=ctrl.signal;timer=setTimeout(()=>ctrl.abort(),timeout)}
+    try{
+      const r=await fetch('/api/mp'+path,{...rest,headers:{...authHeader(),...(rest.headers||{})}});
+      let data=await r.json();
+      if(!r.ok)throw Error(data.error||'请求失败');
+      return data;
+    }catch(e){
+      if(e.name==='AbortError')throw Error('请求超时，请检查网络后重试');
+      throw e;
+    }finally{if(timer)clearTimeout(timer)}
+  }
   function saveToken(v){token=v;try{v?localStorage.setItem(tokenKey,v):localStorage.removeItem(tokenKey)}catch{}}
   function clientId(){if(crypto?.randomUUID)return crypto.randomUUID();const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('')}
-  /* [QODER-FIX #21] 单机访客登录抽成独立函数：首次点“暂时单机游览”和刷新后
-     再进食堂/NPC 都走它。以前只在按钮回调里登录一次，刷新后 token 只存在内存，
-     ensureNpc 直接返回 auth ⇒ 单机状态进不了食堂（阿姨处同样）。 */
+  /* BUG-26：访客凭据仅留在当前页面内存。刷新后无法恢复原身份。 */
   async function soloSignIn(){
-    let guest;try{guest=JSON.parse(sessionStorage.getItem('mpGuest')||'null')}catch{}
-    if(!guest?.nickname||!guest?.password){guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};await api('/register',{method:'POST',body:JSON.stringify(guest)});sessionStorage.setItem('mpGuest',JSON.stringify(guest))}
+    const guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};
+    await api('/register',{method:'POST',body:JSON.stringify(guest)});
     const result=await api('/login',{method:'POST',body:JSON.stringify(guest)});
     token=result.token;me=result.user;look=me.look;soloMode=true;
     try{localStorage.setItem('mpNickname',guest.nickname)}catch{}
@@ -141,18 +248,27 @@
   }
   function soloUi(msg='单机游览中，可进入食堂与 NPC 功能'){hideAuth();$('mpSoloCanteen').hidden=false;$('mpSoloExit').hidden=false;status(msg,true)}
   function currentScene(){return typeof CENTER!=='undefined'&&CENTER.active&&CENTER.room?CENTER.room.key:'out'}
-  function myPos(){return scene==='out'?{x:player.x,y:player.y,dir:player.dir}:{x:CENTER.x,y:CENTER.y,dir:CENTER.dir}}
+  function myPos(){return (scene==='out'||scene==='story')?{x:player.x,y:player.y,dir:player.dir}:{x:CENTER.x,y:CENTER.y,dir:CENTER.dir}}
   function avatarEl(recipe,id,online=true,interactive=true,title='查看头像菜单'){const c=L.avatar(recipe);c.className='mp-avatar'+(interactive?'':' mp-avatar-static');if(interactive){c.title=title;c.dataset.user=id;c.setAttribute('role','button');c.setAttribute('tabindex','0');c.setAttribute('aria-label',title)}c.style.opacity=online?1:.65;return c}
   function iconTo(parent,recipe,id,online=true){parent.replaceChildren(avatarEl(recipe,id,online,true,'查看个人主页'))}
   function timeText(iso){if(!iso)return '';const d=new Date(iso),sec=Math.max(0,(Date.now()-d.getTime())/1000);return sec<60?'刚刚':sec<3600?Math.floor(sec/60)+' 分钟前':d.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}
   function chatTime(iso){const d=new Date(iso);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}
   function chatDay(iso){const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date(),yesterday=new Date(today);yesterday.setDate(today.getDate()-1);const key=x=>x.getFullYear()+'-'+x.getMonth()+'-'+x.getDate();return key(d)===key(today)?'今天':key(d)===key(yesterday)?'昨天':d.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})}
-  // 本人预览与他人主页共用 main 分支的 Pixel3D 画法和配方。
+  // 本人预览与他人主页用 3D 查看器（可按住拖动转体），模型已同步 11-25 新头。
   function unmountAvatarViewers(parent){
     parent.querySelectorAll('.mp-pixel3d-host').forEach(host=>window.Pixel3D?.unmount(host));
   }
   function avatarViewer(recipe){
     const host=document.createElement('div');host.className='mp-pixel3d-host';
+    /* 小马宝莉是成品 2D 精灵，没有 3D 模型 —— 个人主页这种"只读预览"直接画 2D。 */
+    if(recipe&&recipe.special){
+      host.style.cssText='display:flex;align-items:center;justify-content:center;min-height:220px';
+      const cv=L.displaySprite(L.norm(recipe),'down',4,6);
+      cv.style.cssText='width:108px;height:180px;image-rendering:pixelated;background:#151a20;border-radius:8px';
+      host.append(cv);
+      host.update=()=>{};
+      return host;
+    }
     let current=recipe;
     const mount=()=>{
       if(!host.isConnected)return;
@@ -166,22 +282,50 @@
   /* 形象设置：脸型/发型/穿搭这些**只管形象**的控件原来长在「个人中心」的表单里，
      现在整块搬到左上角「🧍 玩家精灵」弹出的面板里。个人中心从此只负责资料和聊天记录。
      面板第一次打开时搭一次 DOM，之后每次打开只把当前 look 灌回控件。 */
-  const LOOK_KEYS=['faceShape','hairStyle','eye','eyeColor','mouth','acc','hairColor','cloth','clothPattern','clothAlt','skin','pants','accColor','packColor'];
+  const LOOK_KEYS=['hairStyle','eyeColor','acc','hairColor','cloth','clothPattern','clothAlt','skin','pants','accColor','packColor'];
+  /* 特殊皮肤：都是暮光四方向走路表按调色板换色套出来的（CC0 base）。 */
+  const PONY_SKINS=[['','经典形象'],['pony','暮光闪闪'],['pony-pp','碧琪'],['pony-aj','苹果嘉儿'],['pony-fs','小蝶'],['pony-ra','瑞瑞'],['pony-rd','云宝'],['conan','名侦探柯南'],['conan2','柯南（RMXP）'],['ran','毛利兰'],['ai','灰原哀'],['shin','蜡笔小新'],['peppa','小猪佩奇'],['kazama2','风间'],['shin2','蜡笔小新（新版）'],['aiai','小爱'],['nk','内科学']];
   let lookEditor=null;
   function buildLookEditor(){
     if(lookEditor)return lookEditor;
     const form=document.createElement('form');form.id='mpLookForm';
-    form.innerHTML=`<div class="mp-look-preview" id="mpLookPreview"></div><label>从照片生成形象（只在浏览器处理，保存时仅上传形象配方）<input name="photo" type="file" accept="image/*" class="mp-field"></label><div class="mp-look-controls"><label>脸型<select name="faceShape" class="mp-field"><option value="square">方脸</option><option value="round">圆脸</option></select></label><label>发型<select name="hairStyle" class="mp-field"><option value="short">短发</option><option value="mid">中发</option><option value="long">长发</option><option value="ponytail">马尾</option><option value="bun">丸子头</option><option value="twintails">双马尾</option></select></label><label>眼型<select name="eye" class="mp-field"><option value="round">圆眼</option><option value="narrow">细眼</option><option value="dot">豆豆眼</option></select></label><label>嘴型<select name="mouth" class="mp-field"><option value="soft">自然</option><option value="smile">微笑</option></select></label><label>瞳色<input name="eyeColor" type="color" class="mp-field"></label><label>配饰<select name="acc" class="mp-field"><option value="none">无</option><option value="glasses">眼镜</option><option value="cap">帽子</option><option value="scarf">围巾</option></select></label><label>发色<input name="hairColor" type="color" class="mp-field"></label><label>上衣主色<input name="cloth" type="color" class="mp-field"></label><label>上衣样式<select name="clothPattern" class="mp-field"><option value="solid">纯色</option><option value="stripe">横条纹</option></select></label><label>条纹副色<input name="clothAlt" type="color" class="mp-field"></label><label>肤色<input name="skin" type="color" class="mp-field"></label><label>裤子<input name="pants" type="color" class="mp-field"></label><label>书包颜色<input name="packColor" type="color" class="mp-field"></label><label id="mpAccColorRow"><span id="mpAccColorName">配饰颜色</span><input name="accColor" type="color" class="mp-field"></label></div><div class="mp-profile-actions"><button type="button" id="mpResetLook" class="mp-secondary">恢复默认形象</button><button type="button" id="mpDownloadLook" class="mp-secondary">下载卡通头像 PNG</button><button class="mp-primary">保存形象</button><button type="button" id="mpLookCancel" class="mp-secondary">关闭</button></div><div class="mp-error" id="mpLookError" role="alert"></div>`;
+    form.innerHTML=`<div class="mp-look-preview" id="mpLookPreview"></div><div id="mpSkinRow" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 2px;font-size:12px;color:#8b9bb0"><span>特殊皮肤</span>${PONY_SKINS.map(([v,n])=>`<button type="button" data-skin="${v}" style="padding:6px 10px;border:1px solid #384451;border-radius:4px;background:#222a35;color:#dfe9f6;cursor:pointer;font:12px system-ui">${n}</button>`).join('')}</div><label>从照片生成形象（只在浏览器处理，保存时仅上传形象配方）<input name="photo" type="file" accept="image/*" class="mp-field"></label><div class="mp-look-controls"><label>发型<select name="hairStyle" class="mp-field"><option value="short">短发</option><option value="mid">中发</option><option value="long">长发</option><option value="ponytail">马尾</option><option value="bun">丸子头</option><option value="twintails">双马尾</option></select></label><label>瞳色<input name="eyeColor" type="color" class="mp-field"></label><label>配饰<select name="acc" class="mp-field"><option value="none">无</option><option value="glasses">眼镜</option><option value="cap">帽子</option><option value="scarf">围巾</option></select></label><label>发色<input name="hairColor" type="color" class="mp-field"></label><label>上衣主色<input name="cloth" type="color" class="mp-field"></label><label>上衣样式<select name="clothPattern" class="mp-field"><option value="solid">纯色</option><option value="stripe">横条纹</option></select></label><label>条纹副色<input name="clothAlt" type="color" class="mp-field"></label><label>肤色<input name="skin" type="color" class="mp-field"></label><label>裤子<input name="pants" type="color" class="mp-field"></label><label>书包颜色<input name="packColor" type="color" class="mp-field"></label><label id="mpAccColorRow"><span id="mpAccColorName">配饰颜色</span><input name="accColor" type="color" class="mp-field"></label></div><div class="mp-profile-actions"><button type="button" id="mpResetLook" class="mp-secondary">恢复默认形象</button><button type="button" id="mpDownloadLook" class="mp-secondary">下载卡通头像 PNG</button><button class="mp-primary">保存形象</button><button type="button" id="mpLookCancel" class="mp-secondary">关闭</button></div><div class="mp-error" id="mpLookError" role="alert"></div>`;
     $('mpLookBody').append(form);
     let draft=L.norm(look);
     const error=form.querySelector('#mpLookError');
-    function preview(){const box=form.querySelector('#mpLookPreview');let host=box.firstElementChild;if(!host){host=avatarViewer(draft);box.append(host)}else host.update(draft)}
-    function syncFields(){for(const k of LOOK_KEYS)form.elements[k].value=draft[k];preview()}
+    /* 预览：经典形象走 3D 查看器；小马宝莉皮肤是成品精灵，直接画 2D，
+       并且把发型/颜色这些控件全部禁用 —— 特殊皮肤不吃形象配方（2026-11-25）。 */
+    function preview(){
+      const box=form.querySelector('#mpLookPreview');
+      if(draft.special){   // 任何特殊皮肤都直接出 2D 成品图（柯南/小兰/小新…没有 3D 模型）
+        box.replaceChildren();
+        const cv=L.displaySprite(draft,'down',4,6);
+        cv.style.cssText='width:108px;height:180px;image-rendering:pixelated;background:#151a20;border-radius:8px';
+        box.append(cv);
+        return;
+      }
+      let host=box.firstElementChild;
+      if(!host||!host.classList||!host.classList.contains('mp-pixel3d-host')){box.replaceChildren();host=avatarViewer(draft);box.append(host)}
+      else host.update(draft);
+    }
+    function applySkin(){
+      const pony=!!draft.special&&draft.special.startsWith('pony');
+      for(const k of LOOK_KEYS)form.elements[k].disabled=pony;
+      form.elements.photo.disabled=pony;
+      form.querySelector('#mpResetLook').disabled=pony;
+      /* 特殊皮肤只能在地图里单机逛，不进联机大厅（2026-11-25）。 */
+      const row=form.querySelector('#mpSkinRow');
+      row.querySelectorAll('button').forEach(b=>{const on=(b.dataset.skin||'')===(draft.special||'');b.style.background=on?'#d9ac4a':'#222a35';b.style.color=on?'#1b1f26':'#dfe9f6'});
+      error.textContent=pony?'小马宝莉皮肤：保存后地图上以本体形象走动，联机玩家也能看到':'';
+      preview();
+    }
+    function syncFields(){for(const k of LOOK_KEYS)form.elements[k].value=draft[k];applySkin()}
     for(const k of LOOK_KEYS){const apply=()=>{draft[k]=form.elements[k].value;preview()};form.elements[k].addEventListener('input',apply);form.elements[k].addEventListener('change',apply)}
     /* 配饰单独染色区：没戴配饰时隐藏，戴上后按配件改名（眼镜/帽子/围巾）。 */
     const accRow=form.querySelector('#mpAccColorRow'),accName=form.querySelector('#mpAccColorName');
     function syncAccColor(){const acc=form.elements.acc.value,names={glasses:'眼镜镜框颜色',cap:'帽子颜色',scarf:'围巾颜色'};accRow.hidden=acc==='none';accName.textContent=names[acc]||'配饰颜色'}
     form.elements.acc.addEventListener('change',syncAccColor);
+    form.querySelector('#mpSkinRow').addEventListener('click',e=>{const b=e.target.closest('button[data-skin]');if(!b)return;draft.special=b.dataset.skin||'';applySkin()});
     form.elements.photo.onchange=async()=>{try{const result=await lookFromPhoto(form.elements.photo.files[0]);draft={...L.norm(result.look),packColor:draft.packColor};syncFields();error.textContent='已在浏览器按照片生成，可微调后保存'}catch(err){error.textContent=err.message}};
     form.querySelector('#mpResetLook').onclick=()=>{draft={...L.fallback};syncFields();error.textContent=''};
     form.querySelector('#mpDownloadLook').onclick=()=>{const a=document.createElement('a');a.download='像素校园卡通头像.png';a.href=L.portrait(draft).toDataURL('image/png');a.click()};
@@ -219,9 +363,9 @@
     if(/(.)\1\1/.test(pw)){score--;issues.push('别用连续重复的字符（aaa、111）')}
     if(/(0123|1234|2345|3456|4567|5678|6789|abcd|bcde|cdef|qwer|wert|asdf|sdfg|zxcv|1qaz|2wsx|qazwsx)/i.test(pw)){score--;issues.push('别用键盘上挨着的顺序（1234、qwer）')}
     if(nick&&nick.trim().length>=3&&pw.toLowerCase().includes(nick.trim().toLowerCase())){score-=2;issues.push('密码里不要放昵称')}
-    if(cls===1)score=Math.min(score,2);
+    if(cls===1){score=Math.min(2,Math.max(0,score-1));return{ok:false,score,label:'很弱',issues}}
     score=Math.max(0,Math.min(4,score));
-    return{ok:score>=2,score,label:['很弱','弱','一般','强','很强'][score],issues};
+    return{ok:score>=2&&cls>=2,score,label:['很弱','弱','一般','强','很强'][score],issues};
   }
   function pwRender(r){
     const box=$('mpPassMeter');if(!box||box.hidden)return;
@@ -489,14 +633,17 @@
      进来后 updateSelf() 每次形象变化都调，connectedUI() 在登录/断线时调。 */
   function connectedUI(on){
     const setH=(id,v)=>{const el=$(id);if(el)el.hidden=v};
-    for(const id of ['mpSelf','mpSprite','mpSummonGuard','mpTopBtns','mpTaskToggle','mpPortalToggle'])setH(id,!on);
+    for(const id of ['mpSelf','mpMobileTools','mpSprite','mpSummonGuard','mpTopBtns','mpTaskToggle','mpPortalToggle','mpChatToggle','mpWeatherToggle'])setH(id,!on);
     if(!on){
-      for(const id of ['mpTask','mpPortal','mpOnline','mpPulse','mpRunHud','mpBoard','mpNotice','mpChat','mpProfileShade','mpLookShade','mpMenu','mpNearby'])setH(id,true);
+      root.classList.remove('mp-mobile-tools-open');
+      $('mpMobileTools').setAttribute('aria-expanded','false');
+      $('mpMobileTools').textContent='☰ 功能';
+      for(const id of ['mpTask','mpPortal','mpOnline','mpPulse','mpRunHud','mpBoard','mpNotice','mpChat','mpChatList','mpProfileShade','mpLookShade','mpMenu','mpNearby','mpForum'])setH(id,true);
       clearInterval(onlineTimer);onlineTimer=0;clearInterval(pulseTimer);pulseTimer=0;
       nearUser=null;taskState=null;runReset();
     } else updateSelf();
   }
-  function updateSelf(){if(!me)return;const el=$('mpSelf');if(!el)return;el.replaceChildren(avatarEl(look,me.id,true,false),document.createTextNode(me.nickname+' · 个人中心'))}
+  function updateSelf(){if(!me)return;const el=$('mpSelf');if(!el)return;const name=document.createElement('span');name.className='mp-self-name';name.textContent=me.nickname+' · 个人中心';el.replaceChildren(avatarEl(look,me.id,true,false),name)}
   /* [2026-11-06 补回] 这一组在一次改动里被删了，但 5 处调用还在 —— 登录第一行就是
      clearAccountState()，函数没了直接抛 "clearAccountState is not defined"，大厅进不去。
      按 a385e5c 那版恢复，只留下当前代码里还存在的符号：老丁巡逻点（GUARD_SPOTS /
@@ -524,7 +671,10 @@
     const old=ws;ws=null;try{old&&old.close()}catch{}
     saveToken('');clearNpcTickets();MP.connected=false;me=null;look=L.fallback;showLookPrompt=false;
     peers.clear();profiles.clear();chatCache.clear();chatMore.clear();chatOldest.clear();boardItems=[];pending.clear();seenMsgs.clear();
-    chatWith=null;menuUser=null;menuAnchor=null;nearUser=null;profileUser=null;unread=0;boardSending='';updateUnread();
+    chatWith=null;menuUser=null;menuAnchor=null;nearUser=null;profileUser=null;unread=0;chatUnread.clear();chatListLoading.clear();boardSending='';updateUnread();updateChatBadge();
+    clearTimeout(forumTimer);forumTimer=0;forumItems=[];forumDetailId=0;forumBusy=false;
+    $('mpForumList').replaceChildren();$('mpForumDetailBody').replaceChildren();
+    $('mpForumError').textContent='';$('mpForumDetailError').textContent='';$('mpForumSubmit').disabled=false;
     $('mpBoardList').replaceChildren();$('mpChatLog').replaceChildren();$('mpBoardInput').value='';$('mpChatInput').value='';
     $('mpBoardError').textContent='';$('mpChatError').textContent='';$('mpBoardForm').querySelector('button').disabled=false;
     connectedUI(false);resetWorld();status('');
@@ -549,9 +699,11 @@
     showLookPrompt=L.isDefault(look);hideAuth();connect();
   }catch(err){$('mpAuthError').textContent=err.message}finally{button.disabled=false}}
   function socketSend(payload){if(ws&&ws.readyState===WebSocket.OPEN){ws.send(JSON.stringify(payload));return true}status('联机暂不可用，消息未发送',true);return false}
+  /* 森林冰火人借这条大厅连接同步，不另开 WebSocket（同账号第二条会被踢）。 */
+  window.MPFbwgLink={send:p=>socketSend(p),uid:()=>me&&me.id?Number(me.id):0,open:()=>!!(ws&&ws.readyState===WebSocket.OPEN),onState:null};
   function connect(){if(!token||location.protocol==='file:'||!allowReconnect||soloMode)return;if(ws&&ws.readyState<=1)return;clearTimeout(reconnectTimer);
     const scheme=location.protocol==='https:'?'wss':'ws';let socket;
-    try{const wsHost=(location.port==='3000')?`${location.hostname}:${Number('__MP_WS_PORT__')||8090}`:location.host;socket=new WebSocket(`${scheme}://${wsHost}/mp?token=${encodeURIComponent(token)}`)}catch{scheduleReconnect();return}
+    try{const wsHost=(location.port==='3000')?`${location.hostname}:${Number('__MP_WS_PORT__')||8090}`:location.host;socket=new WebSocket(`${scheme}://${wsHost}/mp`)}catch{scheduleReconnect();return}
     ws=socket;
     clearTimeout(connectTimer);connectTimer=setTimeout(()=>{if(ws===socket&&socket.readyState===WebSocket.CONNECTING){ws=null;try{socket.close()}catch{}scheduleReconnect()}},8000);
     socket.onopen=()=>{if(ws!==socket)return;clearTimeout(connectTimer);retries=0;allowReconnect=true;lastRx=performance.now();scene=currentScene();const p=myPos();socketSend({type:'hello',scene,...p,look});socketSend({type:'announce.list',limit:50});clearInterval(pingTimer);pingTimer=setInterval(()=>socketSend({type:'ping'}),15000);clearInterval(netTimer);netTimer=setInterval(()=>{
@@ -568,7 +720,7 @@
     socket.onclose=e=>{if(ws!==socket)return;ws=null;clearTimeout(connectTimer);clearInterval(pingTimer);clearInterval(netTimer);if(e.code===4001||e.code===4003){clearAccountState();showAuth(e.code===4001?'该账号已在另一处登录':'请重新登录');return}if(boardSending){boardSending='';$('mpBoardForm').querySelector('button').disabled=false;$('mpBoardError').textContent='连接中断，留言未确认，请重试'}scheduleReconnect()};
   }
   function onPacket(m){switch(m.type){
-    case 'welcome':{const recovered=offlineSolo;offlineSolo=false;$('mpSoloCanteen').hidden=true;$('mpSoloExit').hidden=true;me=m.me;look=me.look;profiles.set(me.id,me);chatRestore();scene=m.scene;peers.clear();m.peers.forEach(addPeer);blocks=new Set((m.blocks||[]).map(Number));MP.connected=true;lastMove='';connectedUI(true);updateSelf();
+    case 'welcome':{const recovered=offlineSolo;offlineSolo=false;$('mpSoloCanteen').hidden=true;$('mpSoloExit').hidden=true;me=m.me;look=me.look;profiles.set(me.id,me);chatRestore();scene=m.scene;duckNet=null;peers.clear();m.peers.forEach(addPeer);blocks=new Set((m.blocks||[]).map(Number));MP.connected=true;lastMove='';connectedUI(true);updateSelf();
       /* 进场就抓一次每日任务和在线人数；之后每 15 秒刷一次在线数（按钮上那个数字）。 */
       loadTask();clearInterval(onlineTimer);onlineTimer=setInterval(loadOnline,15000);loadOnline();if(recovered)status('网络已恢复，自动返回联机大厅');if(showLookPrompt){showLookPrompt=false;openLookPanel();status('请设置你的卡通形象')}
       /* 重连之后把正开着的私聊重新拉一遍：断线期间对方发的、以及本地没存到的，一次补齐。 */
@@ -580,16 +732,24 @@
     case 'peer.move':{const p=peers.get(m.id);if(p){const v=point(p,performance.now());p.fromX=v.x;p.fromY=v.y;p.x=m.x;p.y=m.y;p.dir=m.dir;p.at=performance.now()}break}
     case 'peer.leave':peers.delete(m.id);break;
     case 'peer.look':{const p=peers.get(m.id);if(p)p.look=m.look;const q=profiles.get(m.id);if(q)q.look=m.look;if(nearUser===m.id)nearUser=null;renderBoard();if(chatWith===m.id)renderChat();break}
+    /* 服务器算好的鸭子状态（mp/server.py 的 duck_loop）。地图每帧读 MP.duckNet()。 */
+    case 'ducks':duckNet=m;break;
     case 'announce.list':boardItems=m.items;renderBoard();break;
     case 'announce.new':boardItems.push(m);boardItems=boardItems.slice(-50);if($('mpBoard').hidden){unread++;updateUnread()}renderBoard();break;
     /* 管理员在后台点「清理」，那条留言当场从所有人的留言板上消失 */
     case 'announce.remove':boardItems=boardItems.filter(a=>Number(a.id)!==Number(m.id));renderBoard();break;
     case 'muted':status(m.msg||'你已被禁言');break;
     case 'announce.ack':if(m.clientMsgId===boardSending){clearTimeout(boardTimer);boardSending='';$('mpBoardInput').value='';$('mpBoardForm').querySelector('button').disabled=false;$('mpBoardError').textContent='留言已发送'}break;
+    case 'forum.changed':forumRefreshSoon();break;
+    case 'forum.remove':{
+      if($('mpForum').hidden)break;
+      if(Number(m.postId)===Number(forumDetailId)&&!$('mpForumDetail').hidden){forumSetView('list');status('这个帖子已被管理员清理')}
+      forumRefreshSoon();break}
     case 'chat.history':chatCache.set(m.withUser,mergeMessages(chatCache.get(m.withUser)||[],m.items));chatMore.set(m.withUser,!!m.hasMore);if(m.items.length)chatOldest.set(m.withUser,Number(m.items[0].msgId));chatSave(m.withUser);if(chatWith===m.withUser)renderChat();break;
-    case 'chat.msg':{if(seenMsgs.has(m.msgId))break;seenMsgs.add(m.msgId);const other=m.from===me.id?m.to:m.from;chatCache.set(other,mergeMessages(chatCache.get(other)||[],[m]));chatSave(other);if(chatWith===other)renderChat();else status(m.fromNickname+' 发来新消息');break}
+    case 'chat.msg':{if(seenMsgs.has(m.msgId))break;seenMsgs.add(m.msgId);const other=m.from===me.id?m.to:m.from;chatCache.set(other,mergeMessages(chatCache.get(other)||[],[m]));chatSave(other);if(chatWith===other&&!$('mpChat').hidden)renderChat();else{status(m.fromNickname+' 发来新消息');if(Number(m.from)!==Number(me.id)){chatUnread.set(other,(chatUnread.get(other)||0)+1);updateChatBadge();if(!$('mpChatList').hidden)renderChatList()}}break}
     case 'chat.ack':{const p=pending.get(m.clientMsgId);if(p){pending.delete(m.clientMsgId);const msg={...p,msgId:m.msgId,at:m.at};chatCache.set(p.to,mergeMessages(chatCache.get(p.to)||[],[msg]));chatSave(p.to);if(chatWith===p.to)renderChat()}break}
     case 'presence':{const p=profiles.get(m.userId);if(p){p.online=m.online;p.lastSeen=m.lastSeen}renderBoard();if(chatWith===m.userId)renderChatTitle();break}
+    case 'fbwg.state':{if(window.MPFbwgLink&&window.MPFbwgLink.onState)try{window.MPFbwgLink.onState(m)}catch(err){console.error('[fbwg]',err)}break}
     case 'error':if(m.code?.startsWith('ANNOUNCE')){if(!m.clientMsgId||m.clientMsgId===boardSending){clearTimeout(boardTimer);boardSending='';$('mpBoardForm').querySelector('button').disabled=false;$('mpBoardError').textContent=m.msg}}else if(m.code?.startsWith('CHAT')){
       $('mpChatError').textContent=m.msg;
       /* 没送达的那条也要留在聊天记录里，旁边打一个红色感叹号 ——
@@ -604,7 +764,7 @@
   function updateNearby(){
     const platformOpen=!!CENTER.plat;
     $('mpTopBtns').hidden=platformOpen;
-    if(platformOpen)$('mpBoard').hidden=true;
+    if(platformOpen)$('mpBoard').hidden=true,$('mpForum').hidden=true;
     const card=$('mpNearby');
     if(!MP.connected||anyTopPanelOpen()||!$('mpChat').hidden||!$('mpProfileShade').hidden){card.hidden=true;return}
     const here=myPos(),now=performance.now();let closest=null,distance=52;
@@ -620,10 +780,264 @@
     card.hidden=false;
   }
   function updateUnread(){const e=$('mpUnread');e.hidden=!unread;e.textContent=String(unread)}
+  function updateChatBadge(){const e=$('mpChatUnread');if(!e)return;let n=0;for(const v of chatUnread.values())n+=v;e.textContent=String(n);e.hidden=!n}
+  function renderChatList(){
+    const body=$('mpChatListBody');if(!body)return;body.replaceChildren();
+    if(!me)return;
+    const rows=[...chatCache.keys()].filter(id=>Number(id)!==Number(me.id)).map(id=>{
+      const items=chatCache.get(id)||[],last=items[items.length-1]||null;
+      return {id,last,at:last?new Date(last.at).getTime():0};
+    }).sort((a,b)=>b.at-a.at);
+    if(!rows.length){
+      const p=document.createElement('p');p.className='mp-chat-empty';
+      p.textContent='还没有聊天对象。在地图上点同学的头像，选「发起对话」。';body.append(p);return;
+    }
+    /* 聊天对象可能不在本地 profiles 里：逐个拉 /profile/{id}，拿真实的 look 和昵称再重画 */
+    const missing=[...new Set(rows.map(r=>Number(r.id)))].filter(id=>{
+      if(chatListLoading.has(id))return false;
+      const p=profiles.get(id);return !p||!p.look;
+    });
+    for(const id of missing.slice(0,20)){
+      chatListLoading.add(id);
+      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{});
+    }
+    for(const row of rows){
+      const p=chatProfile(row.id);
+      const item=document.createElement('button');item.type='button';item.className='mp-chat-item';
+      const av=document.createElement('span');av.className='av';iconTo(av,p.look,row.id,p.online);
+      const who=document.createElement('span');who.className='who';
+      const b=document.createElement('b');b.textContent=p.nickname;
+      const small=document.createElement('small');
+      small.textContent=row.last?((Number(row.last.from)===Number(me.id)?'你：':'')+row.last.content):'还没有消息';
+      who.append(b,small);
+      const un=document.createElement('span');un.className='unread';
+      const n=chatUnread.get(Number(row.id))||0;
+      un.textContent=n>99?'99+':String(n);un.hidden=!n;
+      item.append(av,who,un);
+      item.onclick=()=>{closeChatList();openChat(row.id)};
+      body.append(item);
+    }
+  }
+  function openChatList(){
+    if(!me)return;
+    closeTopPanels('mpChatList');
+    renderChatList();
+    $('mpChatList').hidden=false;
+    for(const k in keys)keys[k]=0;
+  }
+  function closeChatList(){$('mpChatList').hidden=true}
   function renderBoard(){const list=$('mpBoardList');list.replaceChildren();if(!boardItems.length){list.innerHTML='<div class="mp-empty">还没有留言，说第一句吧。</div>';return}
     for(const a of [...boardItems].reverse()){const item=document.createElement('div');item.className='mp-post';const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;body.append(meta,content);item.append(av,body);list.append(item)}
+    list.scrollTop=0;
   }
   function openBoard(){if(!MP.connected)return;closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();socketSend({type:'announce.list',limit:50});$('mpBoardInput').focus()}
+
+  /* --- 🗣 校园论坛 ---------------------------------------------------------
+     帖子 / 评论 / 点赞都在服务端三张表里（mp_forum_*），打开面板拉一次列表；
+     别人发帖、评论、点赞时服务端推 forum.changed，面板开着就自动刷新。
+     ⚠️ 标题/正文/评论全是用户输入 ⇒ 一律 textContent，不拼 innerHTML。 */
+  const FORUM_TITLE_MAX=60,FORUM_CONTENT_MAX=2000,FORUM_COMMENT_MAX=500;
+  function forumAvatar(recipe,id,online){
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='mp-forum-avatar';btn.title='查看主页';btn.setAttribute('aria-label','查看主页');
+    btn.append(avatarEl(recipe,id,online,false));
+    btn.onclick=e=>{e.stopPropagation();showProfile(id)};
+    return btn;
+  }
+  function forumSetView(view){
+    $('mpForumListView').hidden=view!=='list';
+    $('mpForumCompose').hidden=view!=='compose';
+    $('mpForumDetail').hidden=view!=='detail';
+    $('mpForumTitle').textContent=view==='compose'?'发布帖子':view==='detail'?'帖子详情':'校园论坛';
+    if(view!=='detail')forumDetailId=0;
+  }
+  function openForum(){
+    if(!token){showAuth('请先登录后再进论坛');return}
+    closeTopPanels('mpForum');
+    $('mpForum').hidden=false;
+    forumSetView('list');
+    loadForum();
+  }
+  async function loadForum(){
+    if(!token)return;
+    const seq=++forumSeq;
+    try{
+      const data=await api('/forum/posts?limit=30',{timeout:12000});
+      if(seq!==forumSeq)return;
+      forumItems=data.items||[];
+      renderForumList();
+    }catch(e){
+      if(seq!==forumSeq)return;
+      const list=$('mpForumList');list.replaceChildren();
+      const empty=document.createElement('div');empty.className='mp-empty';empty.textContent='论坛暂时打不开：'+e.message;list.append(empty);
+      $('mpForumCount').textContent='';
+    }
+  }
+  function renderForumList(){
+    const list=$('mpForumList');list.replaceChildren();
+    $('mpForumCount').textContent=forumItems.length?('共 '+forumItems.length+' 篇'):'';
+    if(!forumItems.length){const empty=document.createElement('div');empty.className='mp-empty';empty.textContent='还没有帖子，发第一篇吧。';list.append(empty);return}
+    for(const post of forumItems)list.append(forumItem(post));
+  }
+  function forumItem(post){
+    const item=document.createElement('article');item.className='mp-forum-item';
+    const main=document.createElement('div');main.className='mp-forum-main';
+    const meta=document.createElement('div');meta.className='mp-forum-meta';
+    const who=document.createElement('b');who.textContent=post.nickname;
+    const time=document.createElement('span');time.textContent=timeText(post.at);
+    meta.append(who,time);
+    const title=document.createElement('h3');title.className='mp-forum-item-title';
+    if(post.pinned){const pin=document.createElement('span');pin.className='mp-forum-pin';pin.textContent='置顶';title.append(pin)}
+    title.append(document.createTextNode(post.title));
+    const excerpt=document.createElement('p');excerpt.className='mp-forum-excerpt';excerpt.textContent=post.excerpt||'';
+    const stats=document.createElement('div');stats.className='mp-forum-stats';
+    const like=document.createElement('button');like.type='button';like.className='mp-forum-like'+(post.liked?' on':'');
+    like.textContent=(post.liked?'♥ ':'♡ ')+post.likeCount;like.title=post.liked?'取消点赞':'点赞';
+    like.onclick=e=>{e.stopPropagation();setForumLike(post.id,!post.liked,like)};
+    const comments=document.createElement('span');comments.className='mp-forum-comments';comments.textContent='💬 '+post.commentCount;
+    stats.append(like,comments);
+    main.append(meta,title,excerpt,stats);
+    item.append(forumAvatar(post.look,post.userId,post.online),main);
+    item.onclick=()=>openForumPost(post.id);
+    return item;
+  }
+  async function setForumLike(id,on,button){
+    if(!token||button?.disabled)return;
+    if(button)button.disabled=true;
+    try{
+      const result=await api('/forum/posts/'+id+'/like',{method:'POST',body:JSON.stringify({on})});
+      const post=forumItems.find(x=>Number(x.id)===Number(id));
+      if(post){post.liked=result.liked;post.likeCount=result.likeCount}
+      if(button){button.classList.toggle('on',result.liked);button.textContent=(result.liked?'♥ ':'♡ ')+result.likeCount;button.title=result.liked?'取消点赞':'点赞'}
+      if(!$('mpForumDetail').hidden&&Number(forumDetailId)===Number(id))loadForumDetail(id);
+    }catch(e){status(e.message)}
+    finally{if(button)button.disabled=false}
+  }
+  function showForumCompose(on){
+    if(on){
+      forumSetView('compose');
+      $('mpForumTitleInput').value='';$('mpForumContent').value='';$('mpForumError').textContent='';
+      $('mpForumTitleInput').focus();
+    }else forumSetView('list');
+  }
+  async function submitForumPost(e){
+    e.preventDefault();
+    if(forumBusy)return;
+    const title=$('mpForumTitleInput').value.trim(),content=$('mpForumContent').value.trim();
+    const error=$('mpForumError'),button=$('mpForumSubmit');
+    if(!title||title.length>FORUM_TITLE_MAX){error.textContent='标题须为 1 至 60 字';return}
+    if(!content||content.length>FORUM_CONTENT_MAX){error.textContent='正文须为 1 至 2000 字';return}
+    forumBusy=true;button.disabled=true;error.textContent='正在发布…';
+    try{
+      const post=await api('/forum/posts',{method:'POST',body:JSON.stringify({title,content,clientMsgId:clientId()})});
+      $('mpForumTitleInput').value='';$('mpForumContent').value='';error.textContent='';
+      await loadForum();
+      openForumPost(post.id);
+    }catch(ex){error.textContent=ex.message}
+    finally{forumBusy=false;button.disabled=false}
+  }
+  function openForumPost(id){
+    forumDetailId=Number(id);
+    forumSetView('detail');
+    $('mpForumDetailBody').replaceChildren();
+    $('mpForumDetailError').textContent='';
+    loadForumDetail(id);
+  }
+  async function loadForumDetail(id){
+    if(!token)return;
+    try{
+      const post=await api('/forum/posts/'+id,{timeout:12000});
+      if($('mpForumDetail').hidden||Number(forumDetailId)!==Number(id))return;
+      renderForumDetail(post);
+    }catch(e){
+      if(Number(forumDetailId)===Number(id))$('mpForumDetailError').textContent=e.message;
+    }
+  }
+  function renderForumDetail(post){
+    const box=$('mpForumDetailBody');box.replaceChildren();
+    const isOwner=!!me&&Number(me.id)===Number(post.userId);
+    const author=document.createElement('div');author.className='mp-forum-detail-author';
+    const details=document.createElement('div');
+    const name=document.createElement('b');name.textContent=post.nickname;
+    const time=document.createElement('div');time.className='mp-muted';time.textContent=timeText(post.at);
+    details.append(name,time);author.append(forumAvatar(post.look,post.userId,post.online),details);
+    const title=document.createElement('h3');title.className='mp-forum-detail-title';
+    if(post.pinned){const pin=document.createElement('span');pin.className='mp-forum-pin';pin.textContent='置顶';title.append(pin)}
+    title.append(document.createTextNode(post.title));
+    const content=document.createElement('div');content.className='mp-forum-content';content.textContent=post.content;
+    const stats=document.createElement('div');stats.className='mp-forum-stats';
+    const like=document.createElement('button');like.type='button';like.className='mp-forum-like'+(post.liked?' on':'');
+    like.textContent=(post.liked?'♥ ':'♡ ')+post.likeCount;like.title=post.liked?'取消点赞':'点赞';
+    like.onclick=()=>setForumLike(post.id,!post.liked,like);
+    const comments=document.createElement('span');comments.className='mp-forum-comments';comments.textContent='💬 '+post.commentCount+' 条评论';
+    const report=document.createElement('button');report.type='button';report.className='mp-forum-report';report.textContent='举报';
+    report.onclick=()=>openForumReport('forum_post',post.id,0,post.nickname);
+    stats.append(like,comments,report);
+    box.append(author,title,content,stats);
+    const titleRow=document.createElement('h4');titleRow.className='mp-forum-comments-title';titleRow.textContent='留言 · '+(post.comments?.length||0);
+    box.append(titleRow);
+    const list=document.createElement('div');list.className='mp-forum-comment-list';
+    if(!post.comments?.length){const empty=document.createElement('div');empty.className='mp-empty';empty.textContent='还没有留言，说第一句吧。';list.append(empty)}
+    else for(const c of post.comments){
+      const row=document.createElement('div');row.className='mp-forum-comment';
+      const body=document.createElement('div');body.className='mp-forum-comment-body';
+      const meta=document.createElement('div');meta.className='mp-forum-meta';
+      if(c.pinned){const pin=document.createElement('span');pin.className='mp-forum-pin';pin.textContent='置顶';meta.append(pin)}
+      const who=document.createElement('b');who.textContent=c.nickname;
+      const at=document.createElement('span');at.textContent=timeText(c.at);
+      meta.append(who,at);
+      if(isOwner){
+        const pin=document.createElement('button');pin.type='button';pin.className='mp-forum-pinbtn';
+        pin.textContent=c.pinned?'取消置顶':'置顶';
+        pin.title=c.pinned?'取消这条留言在本帖的置顶':'把这条留言置顶在本帖最前';
+        pin.onclick=()=>setForumCommentPin(post.id,c,pin);
+        meta.append(pin);
+      }
+      const report=document.createElement('button');report.type='button';report.className='mp-forum-report';report.textContent='举报';
+      report.onclick=()=>openForumReport('forum_comment',post.id,c.id,c.nickname);
+      meta.append(report);
+      const text=document.createElement('div');text.className='mp-forum-comment-text';text.textContent=c.content;
+      body.append(meta,text);row.append(forumAvatar(c.look,c.userId,c.online),body);list.append(row);
+    }
+    box.append(list);
+    const form=document.createElement('form');form.className='mp-forum-comment-form';
+    const input=document.createElement('textarea');input.className='mp-field';input.maxLength=FORUM_COMMENT_MAX;input.rows=2;input.placeholder='写留言…（Enter 发送）';
+    const send=document.createElement('button');send.type='submit';send.className='mp-primary';send.textContent='发送';
+    form.append(input,send);
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      const value=input.value.trim();
+      if(!value){$('mpForumDetailError').textContent='留言不能为空';return}
+      if(value.length>FORUM_COMMENT_MAX){$('mpForumDetailError').textContent='留言最多 500 字';return}
+      send.disabled=true;$('mpForumDetailError').textContent='';
+      try{
+        await api('/forum/posts/'+post.id+'/comments',{method:'POST',body:JSON.stringify({content:value,clientMsgId:clientId()})});
+        input.value='';await loadForumDetail(post.id);loadForum();
+      }catch(ex){$('mpForumDetailError').textContent=ex.message}
+      finally{send.disabled=false}
+    };
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}};
+    box.append(form);
+    box.scrollTop=0;
+  }
+  async function setForumCommentPin(postId,comment,button){
+    if(!token||button?.disabled)return;
+    button.disabled=true;
+    try{
+      await api('/forum/comments/'+comment.id+'/pin',{method:'POST',body:JSON.stringify({on:!comment.pinned})});
+      await loadForumDetail(postId);
+    }catch(e){$('mpForumDetailError').textContent=e.message}
+    finally{button.disabled=false}
+  }
+  function forumRefreshSoon(){
+    clearTimeout(forumTimer);
+    forumTimer=setTimeout(()=>{
+      if($('mpForum').hidden)return;
+      if(!$('mpForumDetail').hidden&&forumDetailId)loadForumDetail(forumDetailId);
+      if(!$('mpForumListView').hidden)loadForum();
+    },350);
+  }
+
   /* --- 公告面板 ---------------------------------------------------------- */
   function noticeTime(iso){const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
   function noticeSeen(){try{return Number(localStorage.getItem(NOTICE_SEEN_KEY))||0}catch{return 0}}
@@ -645,7 +1059,7 @@
   /* --- 右上角四块面板共用一个坑位 ------------------------------------------
      公告 / 留言板 / 每日任务 / 当前在线都是 right:16 top:53 那一格，
      同一时刻只许开一块（以前是两两互相 hidden，加到四块就成 12 条了）。 */
-  const TOP_PANELS=['mpBoard','mpNotice','mpTask','mpOnline','mpPortal','mpPulse'];
+  const TOP_PANELS=['mpBoard','mpNotice','mpTask','mpOnline','mpPortal','mpPulse','mpForum','mpTutorial','mpChatList'];
   function closeTopPanels(keep=''){for(const id of TOP_PANELS)if(id!==keep)$(id).hidden=true;if(keep!=='mpPulse'){clearInterval(pulseTimer);pulseTimer=0}}
   function anyTopPanelOpen(){return TOP_PANELS.some(id=>!$(id).hidden)}
 
@@ -697,9 +1111,17 @@
         所以这里全写在点击回调里）。 */
   const PORTAL_SPOTS=[
     {tag:'🍜',name:'食堂阿姨',place:'学生1食堂门口',bld:'学生1食堂',tip:'到食堂门口了'},
-    {tag:'💻',name:'算法哥',  place:'计算机中心门口',bld:'计算机中心',tip:'到计算机中心门口了 · 按 F 进去'},
+    {tag:'🏛️',name:'学活下沉广场',place:'学生活动服务中心北侧',x:430,y:1285,portraitZoom:1/2,tip:'已到学活下沉广场 · 右下角可缩放'},
+    {tag:'🎴',name:'UNO 3D 牌局',place:'逸夫楼 · 3D 牌桌',mobileGame:'uno3d',tip:'已打开 UNO 3D 牌局'},
+    {tag:'🀄',name:'掼蛋',place:'逸夫楼 · 一楼大厅牌桌',mobileGame:'guandan3d',tip:'已打开教室掼蛋 3D'},
+    {tag:'💻',name:'算法哥',  place:'计算机中心门口',bld:'计算机中心',mobileGame:'agent',tip:'到计算机中心门口了 · 按 F 进去'},
     {tag:'📚',name:'学霸姐',  place:'逸夫楼门口',    bld:'逸夫楼',    tip:'到逸夫楼门口了 · 按 F 进去'},
-    {tag:'🙈',name:'躲猫猫',  place:'逸夫楼门口',    bld:'逸夫楼',    tip:'到逸夫楼门口了 · 进楼走到公告栏前按 F'}
+    {tag:'🙈',name:'躲猫猫',  place:'逸夫楼门口',    bld:'逸夫楼',mobileGame:'duo1',tip:'到逸夫楼门口了 · 进楼走到公告栏前按 F'},
+    /* 3D 牌桌在逸夫楼一楼大厅；传送门先送到楼门口。 */
+    {tag:'🃏',name:'斗地主',  place:'逸夫楼 · 一楼大厅牌桌', bld:'逸夫楼',mobileGame:'ddz',tip:'到逸夫楼门口了 · 进楼走到牌桌前按 F'},
+    {tag:'🏀',name:'篮球场',  place:'篮球场南门 · 球架前', x:3560, y:1490, tip:'到篮球场入口了 · 按 F 打球'},
+    {tag:'🏃',name:'操场竞赛',place:'新体育馆旁 · 跑道起跑门', game:'track', tip:'已打开操场竞赛'},
+    {tag:'🎒',name:'校园故事',place:'16 号楼宿舍门口', bld:'16宿舍楼', tip:'到 16 号楼宿舍门口了 · 走到门口按 F 进剧情'}
   ];
   function portalOpen(){
     closeTopPanels('mpPortal');
@@ -719,27 +1141,63 @@
     $('mpPortal').hidden=false;
   }
   function portalGo(s){
+    if(s.game==='track'){
+      closeTopPanels();
+      var nm='';try{nm=localStorage.getItem('mpNickname')||''}catch(e){}
+      window.location.href='/track/?v=exit4'+(nm?'&name='+encodeURIComponent(nm):'');
+      return;
+    }
+    if(s.mobileGame==='guandan3d'){
+      closeTopPanels();
+      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('guandan3d');
+      else location.href='/guandan/';
+      return;
+    }
+    if(s.mobileGame==='uno3d'){
+      closeTopPanels();
+      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('uno3d');
+      else location.href='/ddz3d/uno3d/';
+      return;
+    }
+    if(s.mobileGame&&window.innerWidth<=700&&window.innerHeight>window.innerWidth
+       &&window.CampusMobile?.openGame){
+      closeTopPanels();window.CampusMobile.openGame(s.mobileGame);return;
+    }
     if(typeof CAMPUS==='undefined'||typeof zoneRect!=='function'
        ||typeof player==='undefined'||typeof blocked!=='function'){
       status('地图还没准备好，等画面出来再点',false,10000);return;
     }
-    const entry=CAMPUS.find(e=>e[0]===s.bld);
-    if(!entry){status('地图上找不到「'+s.bld+'」',false,10000);return;}
-    const r=zoneRect(entry),cx=r.x+r.w/2;
     let spot=null;
-    for(const dy of [24,40,56,74,96]){
-      for(const dx of [0,26,-26,52,-52,84,-84]){
-        const x=cx+dx,y=r.y+r.h+dy;
+    if(Number.isFinite(s.x)&&Number.isFinite(s.y)){
+      /* 固定落点（如牌桌）：只沿南北微调，别把人塞进旁边的影壁/树里 */
+      for(const dy of [0,10,-10,20,-20,30,-30]){
+        const x=s.x,y=s.y+dy;
         if(!blocked(x,y)&&(typeof canWalk!=='function'||canWalk(x,y))){spot={x,y};break;}
       }
-      if(spot)break;
+      if(!spot){status('没能站到「'+s.name+'」前，换个地方再试',false,10000);return;}
+    }else{
+      const entry=CAMPUS.find(e=>e[0]===s.bld);
+      if(!entry){status('地图上找不到「'+s.bld+'」',false,10000);return;}
+      const r=zoneRect(entry),cx=r.x+r.w/2;
+      for(const dy of [24,40,56,74,96]){
+        for(const dx of [0,26,-26,52,-52,84,-84]){
+          const x=cx+dx,y=r.y+r.h+dy;
+          if(!blocked(x,y)&&(typeof canWalk!=='function'||canWalk(x,y))){spot={x,y};break;}
+        }
+        if(spot)break;
+      }
+      if(!spot){status('没能站到「'+s.bld+'」门口，换个地方再试',false,10000);return;}
     }
-    if(!spot){status('没能站到「'+s.bld+'」门口，换个地方再试',false,10000);return;}
     if(typeof CENTER!=='undefined'){
       if(CENTER.active&&typeof roomLeave==='function')roomLeave();
       else if(CENTER.plat&&typeof ctrClosePlatform==='function')ctrClosePlatform();
     }
     player.x=spot.x;player.y=spot.y;player.dir='up';
+    if(Number.isFinite(s.portraitZoom)&&window.innerWidth<=700&&window.innerHeight>window.innerWidth
+       &&typeof ZOOM_STEPS!=='undefined'&&typeof setZoom==='function'){
+      const zoomIndex=ZOOM_STEPS.indexOf(s.portraitZoom);
+      if(zoomIndex>=0)setZoom(zoomIndex);
+    }
     if(typeof keys==='object'&&keys)for(const k in keys)keys[k]=0;
     if(window.MP&&MP.changeScene)MP.changeScene('out',spot.x,spot.y);
     closeTopPanels();
@@ -913,7 +1371,7 @@
     let lastDay='',lastTime=0;for(const m of data){const at=new Date(m.at).getTime(),day=chatDay(m.at);if(day!==lastDay||at-lastTime>5*60*1000){const sep=document.createElement('div');sep.className='mp-chat-separator';sep.textContent=day+' '+chatTime(m.at);log.append(sep)}lastDay=day;lastTime=at;const mine=Number(m.from)===Number(me.id),p=mine?me:chatProfile(chatWith),wrap=document.createElement('div'),side=document.createElement('div'),bubble=document.createElement('div'),small=document.createElement('small');wrap.className='mp-message'+(mine?' mine':'')+(m.failed?' failed':'');bubble.className='mp-bubble';bubble.textContent=m.content;small.textContent=m.failed?'未送达 · '+chatTime(m.at):chatTime(m.at);side.className='mp-message-content';side.append(bubble,small);if(m.failed){const bang=document.createElement('span');bang.className='mp-fail-bang';bang.textContent='! '+m.failed;bang.title=m.failed;side.append(bang)}wrap.append(avatarEl(p.look,p.id,p.online,true,'查看个人主页'),side);log.append(wrap)}if(stick)log.scrollTop=log.scrollHeight;else log.scrollTop=previousScroll;
   }
   /* 断线时也允许打开：先用本地留底把窗口画出来，连上之后 welcome 那一段会再拉一次服务端记录。 */
-  function openChat(id){if(!me||Number(id)===Number(me.id))return;chatWith=Number(id);$('mpBoard').hidden=true;$('mpNearby').hidden=true;$('mpChat').hidden=false;$('mpChatError').textContent='';renderChat();if(MP.connected)socketSend({type:'chat.history',withUser:chatWith,limit:30});$('mpChatInput').focus();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
+  function openChat(id){if(!me||Number(id)===Number(me.id))return;chatWith=Number(id);$('mpChatList').hidden=true;chatUnread.delete(Number(id));updateChatBadge();$('mpBoard').hidden=true;$('mpNearby').hidden=true;$('mpChat').hidden=false;$('mpChatError').textContent='';const cp=profiles.get(chatWith);if(!cp||!cp.look){ensureProfile(chatWith).then(()=>{if(chatWith===Number(id))renderChat()}).catch(()=>{})}renderChat();if(MP.connected)socketSend({type:'chat.history',withUser:chatWith,limit:30});$('mpChatInput').focus();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
   async function ensureProfile(id){const p=await api('/profile/'+id);profiles.set(id,p);return p}
   /* 学院不手填：名单由服务端下发（本校真实院系），下拉里选一个；
      账号里原来手写过的旧值保留成一项，但提示重新选择，保存时服务端只认名单内的值。 */
@@ -993,7 +1451,7 @@
   /* [QODER-FIX #5/#8] 点击地图上的玩家精灵（没有 DOM 锚点，按点击坐标）弹出双选菜单
      （发起对话 / 个人主页），补回“点别人精灵直接私聊”的入口；不再一点就直接跳进私聊。 */
   function showMenuAt(id,x,y){id=Number(id);if(id===me.id){showProfile(id);return}menuUser=id;menuAnchor=null;const menu=$('mpMenu');menuAt=performance.now();menu.hidden=false;const h=80;menu.style.left=Math.max(6,Math.min(window.innerWidth-150,x-10))+'px';menu.style.top=(y>h+12?y-h-5:y+5)+'px'}
-  function closeChat(){$('mpChat').hidden=true;$('mpReportShade').hidden=true;chatWith=null;$('mpChatInput').blur();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
+  function closeChat(){$('mpChat').hidden=true;$('mpReportShade').hidden=true;reportCtx=null;chatWith=null;$('mpChatInput').blur();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
 
   /* ---------- 举报 / 拉黑（2026-11-06） ----------
      举报：把理由和"最近一条私聊"的原话一起交给管理员，消息事后被删也留有快照。
@@ -1001,19 +1459,40 @@
   function authHeaders(){return {'Content-Type':'application/json','Authorization':'Bearer '+token}}
   function openReport(){
     if(!chatWith||!me)return;
-    $('mpReportTitle').textContent='举报 '+chatProfile(chatWith).nickname;
+    reportCtx={mode:'chat',targetId:Number(chatWith),nickname:chatProfile(chatWith).nickname};
+    $('mpReportTitle').textContent='举报 '+reportCtx.nickname;
     $('mpReportHint').textContent='举报会连同最近一条私聊的内容一起交给管理员。恶意举报一样会被处理。';
     $('mpReportReason').value='';$('mpReportError').textContent='';
     $('mpReportShade').hidden=false;$('mpReportReason').focus();
   }
-  function closeReport(){$('mpReportShade').hidden=true}
+  function openForumReport(mode,postId,commentId,nickname){
+    if(!me)return;
+    reportCtx={mode,postId:Number(postId),commentId:Number(commentId)||0,nickname:nickname||'这条内容'};
+    $('mpReportTitle').textContent=mode==='forum_comment'?('举报 '+reportCtx.nickname+' 的评论'):('举报 '+reportCtx.nickname+' 的帖子');
+    $('mpReportHint').textContent=mode==='forum_comment'
+      ?'举报会连同这条评论的原文一起交给管理员。恶意举报一样会被处理。'
+      :'举报会连同帖子标题和正文一起交给管理员。恶意举报一样会被处理。';
+    $('mpReportReason').value='';$('mpReportError').textContent='';
+    $('mpReportShade').hidden=false;$('mpReportReason').focus();
+  }
+  function closeReport(){$('mpReportShade').hidden=true;reportCtx=null}
   function submitReport(){
+    if(!reportCtx)return;
     const reason=$('mpReportReason').value.trim();
     if(reason.length<2){$('mpReportError').textContent='请写清楚举报理由（至少 2 个字）';return}
-    const list=chatCache.get(Number(chatWith))||[];
-    const last=[...list].reverse().find(x=>!x.failed);
+    let url,body;
+    if(reportCtx.mode==='chat'){
+      const list=chatCache.get(Number(reportCtx.targetId))||[];
+      const last=[...list].reverse().find(x=>!x.failed);
+      url='/api/mp/report';
+      body={targetId:reportCtx.targetId,reason,msgId:last?Number(last.msgId)||0:0};
+    }else{
+      url='/api/mp/forum/report';
+      body={kind:reportCtx.mode==='forum_comment'?'comment':'post',postId:reportCtx.postId,
+            commentId:reportCtx.commentId||0,reason};
+    }
     $('mpReportSubmit').disabled=true;
-    fetch('/api/mp/report',{method:'POST',headers:authHeaders(),body:JSON.stringify({targetId:Number(chatWith),reason,msgId:last?Number(last.msgId)||0:0})})
+    fetch(url,{method:'POST',headers:authHeaders(),body:JSON.stringify(body)})
       .then(r=>r.json().catch(()=>({})).then(d=>{if(!r.ok)throw new Error(d.error||'提交失败');return d}))
       .then(d=>{closeReport();status(d.msg||'举报已提交，管理员会尽快受理')})
       .catch(e=>{$('mpReportError').textContent=e.message})
@@ -1122,8 +1601,8 @@
     closeProfile();closeLookPanel();GUARD.summoned=true;GUARD.summonRepath=0;status('已呼叫老丁，他正沿路赶来',true);
   }
   /* runTick 挂在 onFrame 最前面：乐跑要按帧看位置，不能跟那个 100ms 一次的 move 上报共用节流。 */
-  const MP={connected:false,get look(){return look},sprite:L.sprite,crouch:L.crouch,requireLogin(){connectedUI(false);showAuth('请在大厅重新登录')},async ensureNpc(kind){if(!token&&soloMode){try{await soloSignIn()}catch(e){return 'auth'}}if(!token)return 'auth';try{const t=await api('/npc/'+kind,{method:'POST',body:'{}'});if(kind==='xbg')localStorage.setItem('xbg_token',t.token);if(kind==='ld')localStorage.setItem('ld_token',t.token);if(kind==='agent'){localStorage.setItem('token',t.user.token);localStorage.setItem('user',JSON.stringify({id:t.user.userId,username:t.user.username,nickname:me.nickname,role:t.user.role}))}return 'ok'}catch(e){return /重新登录/.test(e.message)?'auth':'down'}},changeScene(next,x,y){scene=next;peers.clear();if(MP.connected)socketSend({type:'scene.change',to:next,x,y})},onFrame(now){runTick(now);if(!MP.connected||now-moveAt<100)return;moveAt=now;updateNearby();const p=myPos(),key=[scene,p.x.toFixed(1),p.y.toFixed(1),p.dir].join('|');if(key!==lastMove){socketSend({type:'move',...p});lastMove=key}},appendOutdoorPeers(list){if(!MP.connected||scene!=='out')return;for(const p of [...peers.values()].sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)).slice(0,30)){const v=point(p,performance.now());if(Math.abs(v.x-cam.x)>viewW+30||Math.abs(v.y-cam.y)>viewH+30)continue;const step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;list.push({img:L.sprite(p.look,p.dir,step),ax:CH_AX,ay:CH_AY,x:v.x,y:v.y,baseY:v.y,clip:Math.round(CH_H*lakeSubmerge(v.x,v.y)),ch:1})}},appendIndoorPeers(who,g){if(!MP.connected||scene==='out')return;for(const p of [...peers.values()].slice(0,30)){const v=point(p,performance.now()),step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;who.push({y:v.y,f:()=>ctrDrawChar(g,L.sprite(p.look,p.dir,step),v.x,v.y)})}},drawLabels(){
-    if(!me||(!MP.connected&&!offlineSolo&&!soloMode)||scene!=='out')return;
+  const MP={connected:false,get look(){return look},duckNet(){return duckNet},meId(){return me?me.id:0},sprite:L.sprite,crouch:L.crouch,requireLogin(){connectedUI(false);showAuth('请在大厅重新登录')},async ensureNpc(kind){if(!token&&soloMode){try{await soloSignIn()}catch(e){return 'auth'}}if(!token)return 'auth';try{const t=await api('/npc/'+kind,{method:'POST',body:'{}'});if(kind==='xbg')localStorage.setItem('xbg_token',t.token);if(kind==='ld')localStorage.setItem('ld_token',t.token);if(kind==='agent'){localStorage.setItem('token',t.user.token);localStorage.setItem('user',JSON.stringify({id:t.user.userId,username:t.user.username,nickname:me.nickname,role:t.user.role}))}return 'ok'}catch(e){return /重新登录/.test(e.message)?'auth':'down'}},changeScene(next,x,y){scene=next;peers.clear();if(MP.connected)socketSend({type:'scene.change',to:next,x,y})},onFrame(now){runTick(now);if(!MP.connected||now-moveAt<100)return;moveAt=now;updateNearby();const p=myPos(),key=[scene,p.x.toFixed(1),p.y.toFixed(1),p.dir].join('|');if(key!==lastMove){socketSend({type:'move',...p});lastMove=key}},appendOutdoorPeers(list){if(!MP.connected||(scene!=='out'&&scene!=='story'))return;for(const p of [...peers.values()].sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)).slice(0,30)){const v=point(p,performance.now());if(Math.abs(v.x-cam.x)>viewW+30||Math.abs(v.y-cam.y)>viewH+30)continue;const step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;const _sp=L.sprite(p.look,p.dir,step);list.push({img:_sp,look:p.look,ax:_sp.width/2,ay:_sp.height-3,x:v.x,y:v.y,baseY:v.y,clip:Math.round(CH_H*lakeSubmerge(v.x,v.y)),ch:1})}},appendIndoorPeers(who,g){if(!MP.connected||scene==='out'||scene==='story')return;for(const p of [...peers.values()].slice(0,30)){const v=point(p,performance.now()),step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;who.push({y:v.y,f:()=>{ctrDrawChar(g,L.sprite(p.look,p.dir,step),v.x,v.y);L.drawTips(g,p.look,Math.round(v.x)-CH_AX,Math.round(v.y)-CH_AY,1)}})}},drawLabels(){
+    if(!me||(!MP.connected&&!offlineSolo&&!soloMode)||(scene!=='out'&&scene!=='story'))return;
     const metrics=outdoorLabelMetrics(zoom);
     if(!metrics)return;
     const now=performance.now(),drawn=[];
@@ -1146,7 +1625,7 @@
       ctx.fillStyle='#fff';ctx.fillText(name,x,y-2);
     }
     ctx.restore()
-  },drawIndoorLabels(g){if(!me||(!MP.connected&&!offlineSolo&&!soloMode)||scene==='out')return;g.save();g.font='bold 10px system-ui';g.textAlign='center';const own=myPos();for(const p of [{id:me.id,nickname:me.nickname+' #'+me.id,x:own.x,y:own.y,fromX:own.x,fromY:own.y,at:performance.now()},...peers.values()]){const v=point(p,performance.now()),w=g.measureText(p.nickname).width+6;g.fillStyle='rgba(19,27,35,.9)';g.fillRect(v.x-w/2,v.y-43,w,13);g.fillStyle='#fff';g.fillText(p.nickname,v.x,v.y-33)}g.restore()}};
+  },drawIndoorLabels(g){if(!me||(!MP.connected&&!offlineSolo&&!soloMode)||scene==='out'||scene==='story')return;g.save();g.font='bold 10px system-ui';g.textAlign='center';const own=myPos();for(const p of [{id:me.id,nickname:me.nickname+' #'+me.id,x:own.x,y:own.y,fromX:own.x,fromY:own.y,at:performance.now()},...peers.values()]){const v=point(p,performance.now()),w=g.measureText(p.nickname).width+6;g.fillStyle='rgba(19,27,35,.9)';g.fillRect(v.x-w/2,v.y-43,w,13);g.fillStyle='#fff';g.fillText(p.nickname,v.x,v.y-33)}g.restore()}};
   Object.defineProperty(MP,'offlineSolo',{get:()=>offlineSolo||soloMode});
   MP.openGuardTalk=openGuardTalk;
   /* 打开与某位玩家的私聊面板（大厅内部本来就用它；挂到 MP 上方便别的模块和自动化测试调用） */
@@ -1207,6 +1686,17 @@
   $('mpSoloExit').onclick=async()=>{try{if(token)await api('/logout',{method:'POST',body:'{}'})}catch{}clearAccountState();showAuth()};
   $('mpAuthPhoto').onchange=async()=>{const file=$('mpAuthPhoto').files[0];if(!file)return;const box=$('mpAuthLookPreview');box.hidden=false;box.replaceChildren(document.createTextNode('正在按照片生成形象……'));$('mpAuthError').textContent='';try{const result=await lookFromPhoto(file);authLook=result.look;box.replaceChildren(L.portrait(authLook),document.createTextNode('像素卡通形象已在浏览器生成，进入后还可以微调'));$('mpAuthError').textContent=''}catch(e){authLook=null;box.replaceChildren();$('mpAuthError').textContent=e.message}};
   $('mpSelf').onclick=()=>showProfile(me.id);
+  $('mpForumToggle').onclick=()=>{$('mpForum').hidden?openForum():$('mpForum').hidden=true};
+  $('mpTutorialToggle').onclick=()=>{const p=$('mpTutorial');if(p.hidden){closeTopPanels('mpTutorial');p.hidden=false}else p.hidden=true};
+  $('mpTutorialClose').onclick=()=>{$('mpTutorial').hidden=true};
+  $('mpTutorial').addEventListener('click',e=>{if(e.target&&e.target.dataset&&e.target.dataset.close==='1')$('mpTutorial').hidden=true});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mpTutorial').hidden){$('mpTutorial').hidden=true;e.stopPropagation()}},true);
+  $('mpForumClose').onclick=()=>$('mpForum').hidden=true;
+  $('mpForumNew').onclick=()=>showForumCompose(true);
+  $('mpForumCancel').onclick=()=>showForumCompose(false);
+  $('mpForumBack').onclick=()=>{forumSetView('list');loadForum()};
+  $('mpForumRefresh').onclick=loadForum;
+  $('mpForumForm').onsubmit=submitForumPost;
   $('mpBoardToggle').onclick=()=>{$('mpBoard').hidden?openBoard():$('mpBoard').hidden=true};
   $('mpBoardClose').onclick=()=>$('mpBoard').hidden=true;
   /* 公告面板在**联机与否**都开得起来：它是一张本地写死的通知表，不依赖 socket。 */
@@ -1216,6 +1706,9 @@
   $('mpTaskClose').onclick=()=>$('mpTask').hidden=true;
   $('mpPortalToggle').onclick=()=>{$('mpPortal').hidden?portalOpen():$('mpPortal').hidden=true};
   $('mpPortalClose').onclick=()=>$('mpPortal').hidden=true;
+  $('mpChatToggle').onclick=()=>{$('mpChatList').hidden?openChatList():closeChatList()};
+  $('mpChatListClose').onclick=closeChatList;
+  $('mpWeatherToggle').onclick=()=>{const w=document.getElementById('wx-hud');if(w)w.hidden=!w.hidden;};
   $('mpOnlineToggle').onclick=()=>{$('mpOnline').hidden?openOnline():closeOnline()};
   $('mpOnlineClose').onclick=closeOnline;
   $('mpPulseToggle').onclick=()=>{$('mpPulse').hidden?openPulse():closePulse()};
@@ -1258,12 +1751,599 @@
      onsubmit 存完资料顺手 closeProfile()，用户看到的是"标签刚加完主页自己关了"。
      所以这里只把地图的按键状态清零并放行，拦截交给下面 root 上的冒泡监听
      （冒泡阶段 root 比 window/document 晚，输入框和头像的监听都已经跑完）。 */
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('mpMenu').hidden)$('mpMenu').hidden=true;else if(!$('mpProfileShade').hidden)closeProfile();else if(!$('mpLookShade').hidden)closeLookPanel();else if(!$('mpChat').hidden)closeChat();else if(!$('mpBoard').hidden)$('mpBoard').hidden=true;else if(!$('mpTask').hidden)$('mpTask').hidden=true;else if(!$('mpOnline').hidden)closeOnline();return}if(e.target.closest?.('#mpRoot')){for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0;return}if(e.key.toLowerCase()==='p'&&MP.connected){showProfile(me.id);e.preventDefault();e.stopImmediatePropagation()}},true);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('mpTutorial').hidden)$('mpTutorial').hidden=true;else if(!$('mpMenu').hidden)$('mpMenu').hidden=true;else if(!$('mpProfileShade').hidden)closeProfile();else if(!$('mpLookShade').hidden)closeLookPanel();else if(!$('mpChat').hidden)closeChat();else if(!$('mpForum').hidden){if(!$('mpForumCompose').hidden||!$('mpForumDetail').hidden)forumSetView('list');else $('mpForum').hidden=true}else if(!$('mpBoard').hidden)$('mpBoard').hidden=true;else if(!$('mpTask').hidden)$('mpTask').hidden=true;else if(!$('mpOnline').hidden)closeOnline();return}if(e.target.closest?.('#mpRoot')){for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0;return}if(e.key.toLowerCase()==='p'&&MP.connected){showProfile(me.id);e.preventDefault();e.stopImmediatePropagation()}},true);
   root.addEventListener('keydown',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
   root.addEventListener('keyup',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
   window.addEventListener('online',()=>{if(token&&!MP.connected&&!soloMode){clearTimeout(reconnectTimer);retries=0;connect()}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!MP.connected&&!soloMode&&(!ws||ws.readyState>1)){clearTimeout(reconnectTimer);connect()}});
   if(location.protocol==='file:'){status('当前为单机模式');return}
-  try{token=localStorage.getItem(tokenKey)||''}catch{}
+    try{token=localStorage.getItem(tokenKey)||''}catch{}
+  /* 剧情模式：单机剧情，不连联机大厅 —— 否则同一张地图上会看到别的玩家在逛（2026-11-25）。 */
+  if (/[?&]story=1(?:&|$)/.test(location.search)) {
+    soloMode = true; hideAuth(); soloUi('剧情模式 · 单人游玩');
+    if (token) { api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(function(p){ if(p&&p.admin){location.replace('/admin.html');return} me=p;look=p.look;profiles.set(p.id,p);try{localStorage.setItem('mpNickname',p.nickname)}catch(e){} }).catch(function(){}) }
+    return;
+  }
   if(token){api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(p=>{if(p.admin){location.replace('/admin.html');return}me=p;look=p.look;profiles.set(p.id,p);localStorage.setItem('mpNickname',p.nickname);showLookPrompt=L.isDefault(look);connect()}).catch(()=>{clearAccountState();showAuth()})}else showAuth();
+})();
+/* ================================================================
+   校园故事 · 夜晚 + 独立场景（?story=1）
+   - 只影响本页：地图画布压暗，HUD 不变；别人在 out 里看不到我们
+   - 场景切到 story，三个人同进同出
+   - 从 16 号楼南侧出发；退出后切回 out，恢复白天联机地图
+   ================================================================ */
+(function () {
+  if (!/[?&]story=1\b/.test(location.search)) return;
+  window.STORY_DARK = true;   // 剧情模式：逸夫楼摸黑（地图 ctrDraw 判 yifu 房间）
+
+  /* 用地图原生的夜晚（路面、路灯、光晕），不要给整张画布压暗。
+     地图的 forcedNight() 只在首次加载读 URL，所以缺 night=1 就重载一次。 */
+  if (!/[?&]night=1\b/.test(location.search)) {
+    var q = location.search ? location.search + '&night=1' : '?night=1';
+    location.replace(location.pathname + q);
+    return;
+  }
+
+  var style = document.createElement('style');
+  style.textContent =
+    '#storyBar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:80;' +
+      'display:flex;gap:12px;align-items:center;padding:8px 14px;border-radius:10px;' +
+      'background:rgba(14,20,30,.9);border:1px solid rgba(130,170,220,.3);color:#dfe9f6;' +
+      'font:12.5px/1.6 "Microsoft YaHei",system-ui;box-shadow:0 8px 24px rgba(0,0,0,.45);}' +
+    '#storyBar b{color:#ffd76e;letter-spacing:1px;}' +
+    '#storyClock{position:fixed;right:16px;top:64px;z-index:90;display:flex;align-items:center;gap:9px;' +
+      'padding:8px 12px;border-radius:10px;background:rgba(14,20,30,.92);border:1px solid rgba(130,170,220,.3);' +
+      'color:#eaf1f8;box-shadow:0 8px 24px rgba(0,0,0,.45);}' +
+    '#storyClock svg{width:54px;height:54px;display:block;}' +
+    '#storyClock #storyTime{font:700 15px/1 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:1px;}' +
+    '#storyExit{padding:6px 12px;border-radius:7px;border:1px solid rgba(150,185,230,.35);' +
+      'background:rgba(40,54,72,.95);color:#dfe9f6;cursor:pointer;font:600 12px/1 "Microsoft YaHei",system-ui;}';
+  document.head.appendChild(style);
+  document.documentElement.classList.add('story-night');
+
+  var bar = document.createElement('div');
+  bar.id = 'storyBar';
+  bar.innerHTML = '<b>校园故事 · 16 号楼</b>' +
+    '<button id="storyExit" type="button">退出剧情</button>';
+  document.body.appendChild(bar);
+
+  var clockBox = document.createElement('div');
+  clockBox.id = 'storyClock';
+  clockBox.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+    '<circle cx="50" cy="50" r="46" fill="rgba(10,16,24,.92)" stroke="rgba(150,185,220,.4)" stroke-width="2"/>' +
+    '<line id="sHour" x1="50" y1="50" x2="50" y2="29" stroke="#e8eef6" stroke-width="5" stroke-linecap="round"/>' +
+    '<line id="sMin" x1="50" y1="50" x2="50" y2="19" stroke="#8fb6e6" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle cx="50" cy="50" r="3" fill="#ffd76e"/></svg>' +
+    '<span id="storyTime">23:00</span>';
+  document.body.appendChild(clockBox);
+
+  /* 和宿舍共用同一个开始时间：23:00 → 06:00，现实 10 分钟 */
+  var CK = 'dormStoryStart';
+  try { if (!localStorage.getItem(CK)) localStorage.setItem(CK, String(Date.now())); } catch (e) { }
+  function storyClockMinutes() {
+    var t0 = 0;
+    try { t0 = +localStorage.getItem(CK) || 0; } catch (e) { }
+    if (!t0) return 23 * 60;
+    var sec = Math.max(0, (Date.now() - t0) / 1000);
+    return Math.min(23 * 60 + (sec / 600) * 420, 23 * 60 + 420);
+  }
+  function updateStoryClock() {
+    var v = storyClockMinutes();
+    var h = Math.floor(v / 60) % 24, m = Math.floor(v % 60);
+    var el = document.getElementById('storyTime');
+    if (el) el.textContent = ('0' + h).slice(-2) + ':' + ('0' + m).slice(-2);
+    var hh = document.getElementById('sHour'), mm = document.getElementById('sMin');
+    if (hh) hh.setAttribute('transform', 'rotate(' + ((h % 12) * 30 + m * 0.5) + ' 50 50)');
+    if (mm) mm.setAttribute('transform', 'rotate(' + (m * 6) + ' 50 50)');
+  }
+  var clockTimer = setInterval(updateStoryClock, 500);
+  updateStoryClock();
+
+  function storySpot() {
+    if (typeof CAMPUS === 'undefined' || typeof zoneRect !== 'function') return null;
+    var zone = null;
+    for (var i = 0; i < CAMPUS.length; i++) if (CAMPUS[i][0] === '16宿舍楼') { zone = CAMPUS[i]; break; }
+    if (!zone) return null;
+    var r = zoneRect(zone), cx = r.x + r.w / 2, y0 = r.y + r.h, spot = null;
+    var dys = [24, 40, 56, 74, 96], dxs = [0, 26, -26, 52, -52, 84, -84];
+    for (var di = 0; di < dys.length && !spot; di++)
+      for (var xi = 0; xi < dxs.length; xi++) {
+        var x = cx + dxs[xi], y = y0 + dys[di];
+        if ((typeof blocked !== 'function' || !blocked(x, y)) &&
+            (typeof canWalk !== 'function' || canWalk(x, y))) { spot = { x: x, y: y }; break; }
+      }
+    return spot;
+  }
+
+  var spawned = false;
+  function trySpawn() {
+    if (spawned) return true;
+    if (!window.MP || !MP.connected) return false;
+    if (typeof player === 'undefined') return false;
+    var spot = storySpot();
+    if (!spot) return false;
+    player.x = spot.x; player.y = spot.y;
+    MP.changeScene('story', spot.x, spot.y);
+    spawned = true;
+    return true;
+  }
+
+  var timer = setInterval(function () { if (trySpawn()) clearInterval(timer); }, 250);
+
+  document.getElementById('storyExit').onclick = function () {
+    clearInterval(timer);
+    clearInterval(clockTimer);
+    try { localStorage.removeItem(CK); } catch (e) { }
+    /* ⭐ 把剧情自己造的东西拆干净（2026-11-26「退出剧情回主页非常卡」）：
+       ① 问号定时器 + 问号按钮（__storyQuestStop）
+       ② 3D 摸黑逸夫楼 iframe：先 __storyStop 丢 WebGL，再摘 DOM
+       ③ 地图停帧标志（不开回来地图就一直是冻的，还会被误当"卡"）
+       ④ STORY_DARK：退出后躲猫猫公告栏等要恢复可用 */
+    try { window.__storyQuestStop && window.__storyQuestStop(); } catch (e) { }
+    try { window.__storyClose3D && window.__storyClose3D(); } catch (e) { }
+    window.STORY_PAUSE_MAP = false;
+    window.STORY_DARK = false;
+    /* 退出＝回到当前联机地图：场景切回 out，玩家留在原地，不清 peers、不刷新页面。 */
+    if (window.MP && MP.changeScene && typeof player !== 'undefined')
+      MP.changeScene('out', player.x, player.y);
+    document.documentElement.classList.remove('story-night');
+    bar.remove();
+    clockBox.remove();
+    /* ⚠️ 必须把 URL 里的 story / night 摘掉：地图的 forcedNight() 每次都读
+       location.search，参数留着的话，退出后整张地图还是夜晚、路灯全亮 ——
+       这正是"亮度和路灯跟联机地图不同步"的原因。
+       用 replaceState 不刷新页面：位置、socket、场景都保留，下一帧渲染就会
+       按真实时间重新算 dayFactor / lampFactor。 */
+    /* ⭐ 2026-11-26：退出剧情直接回联机大厅。
+       剧情模式是**单机启动**的（`?story=1` 分支不连 WebSocket），在本页摘掉参数
+       只会停在单人模式，还得手动再登录一次。这里改成回到干净入口：token 在
+       localStorage 里，重载后会自动登录进联机大厅，不需要重新输密码。
+       地图页现在是 nginx 直出 + ETag，重载基本是 304，很快。 */
+    try {
+      var u = new URL(location.href);
+      u.searchParams.delete('story');
+      u.searchParams.delete('night');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    } catch (e) { }
+    setTimeout(function () { location.replace('/'); }, 60);
+  };
+})();
+/* ================================================================
+   剧情 · 保安室（2026-11-25）
+   - ?story=1：老丁固定在保安室门口站岗，头顶「?」可点；
+   - 对话 → 开启牌局（/ddz3d/?story=guard）→ 赢回来 ?story=1&guardWin=1；
+   - 回来点「查阅记录」，看完点「放回」。
+   ================================================================ */
+(function () {
+  if (!/[?&]story=1\b/.test(location.search)) return;
+  var GUARD_POS = { x: 1750, y: 2350 };   // 保安厅北侧空地（南侧贴围墙不可走，原 2455 被楼挡住）
+
+  function showTip(text) {
+    var t = document.createElement('div');
+    t.className = 'story-tip';
+    t.textContent = text;
+    t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:98;background:rgba(14,20,30,.92);border:1px solid rgba(130,170,220,.35);color:#dfe9f6;padding:8px 14px;border-radius:8px;font:13px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.4)';
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 6000);
+  }
+  function initGuard() {
+    if (typeof GUARD === 'undefined' || typeof player === 'undefined') { setTimeout(initGuard, 300); return; }
+    window.GUARD_FIXED = true;
+    GUARD.x = GUARD_POS.x; GUARD.y = GUARD_POS.y; GUARD.dir = 'down';
+    GUARD.path = null; GUARD.summoned = false; GUARD.step = 0;
+    showTip('去南门保安室找老丁 · 头上有问号');
+  }
+  initGuard();
+
+  /* 剧情标记：视野内 = 钉在头顶的金圈问号；视野外 = 贴边箭头。
+     两个形态共用一个按钮，点哪个都打开对话。 */
+  var quest = document.createElement('button');
+  quest.id = 'storyQuest'; quest.type = 'button'; quest.title = '和老丁说话';
+  quest.innerHTML =
+    '<span class="sq-bob"><span class="sq-mark">?</span></span>' +
+    '<span class="sq-arrow"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="M9 4.6 L18.2 12 L9 19.4"/></svg></span>' +
+    '<span class="sq-ring"></span>';
+  quest.style.cssText = 'position:fixed;z-index:96;padding:0;border:0;background:transparent;' +
+    'cursor:pointer;display:none';
+  document.body.appendChild(quest);
+  var questArr = quest.querySelector('.sq-arrow'), questMark = quest.querySelector('.sq-mark');
+
+  var qstyle = document.createElement('style');
+  qstyle.textContent =
+    '#storyQuest{--sq:#ffd76e;--sqb:rgba(28,22,12,.94);width:36px;height:36px;transform:translate(-50%,-100%);}' +
+    '#storyQuest .sq-bob{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);display:block;' +
+      'animation:sqBob 1.1s ease-in-out infinite alternate;}' +
+    '#storyQuest .sq-mark{display:flex;align-items:center;justify-content:center;width:30px;height:30px;' +
+      'border-radius:50%;border:2px solid var(--sq);background:var(--sqb);color:var(--sq);' +
+      'font:700 19px/1 "Microsoft YaHei",system-ui;' +
+      'box-shadow:0 0 0 3px rgba(255,215,110,.12),0 4px 14px rgba(0,0,0,.55);}' +
+    '#storyQuest .sq-bob::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);' +
+      'border:6px solid transparent;border-top-color:var(--sq);filter:drop-shadow(0 2px 2px rgba(0,0,0,.4));}' +
+    '#storyQuest .sq-arrow{display:none;position:absolute;left:50%;top:50%;width:24px;height:24px;' +
+      'filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));transform-origin:50% 55%;}' +
+    '#storyQuest .sq-arrow svg{display:block;width:100%;height:100%;}' +
+    '#storyQuest .sq-arrow path{fill:none;stroke:var(--sq);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;}' +
+    '#storyQuest .sq-ring{position:absolute;inset:0;border-radius:50%;display:none;' +
+      'border:2px solid rgba(255,215,110,.55);animation:sqRing 1.5s ease-out infinite;}' +
+    '#storyQuest.sq-edge{width:54px;height:54px;border-radius:50%;background:rgba(14,20,30,.78);' +
+      'border:1.5px solid rgba(255,215,110,.55);transform:translate(-50%,-50%);' +
+      'box-shadow:0 6px 20px rgba(0,0,0,.5),inset 0 0 18px rgba(255,215,110,.06);}' +
+    '#storyQuest.sq-edge .sq-bob{display:none;}' +
+    '#storyQuest.sq-edge .sq-arrow{display:block;animation:sqPulse 1.4s ease-in-out infinite;}' +
+    '#storyQuest.sq-edge .sq-ring{display:block;}' +
+    '@keyframes sqBob{from{transform:translate(-50%,0)}to{transform:translate(-50%,-7px)}}' +
+    '@keyframes sqRing{0%{transform:scale(.72);opacity:.9}100%{transform:scale(1.18);opacity:0}}' +
+    '@keyframes sqPulse{0%,100%{opacity:.82}50%{opacity:1}}';
+  document.head.appendChild(qstyle);
+
+  /* 对话框 / 记录本 / 牌局开着时，问号先收起来；关了自动回来。 */
+  var talkOpen = false;
+  var activeOverlay = null;             // 当前剧情遮罩（Esc 统一关它）
+
+  function canvasRect() {
+    var cv = document.querySelector('#wrap canvas') || document.querySelector('canvas');
+    return cv ? cv.getBoundingClientRect() : null;
+  }
+  function placeQuest() {
+    if (typeof GUARD === 'undefined' || typeof player === 'undefined' || !window.GUARD_FIXED || talkOpen) {
+      quest.style.display = 'none'; return;
+    }
+    /* 记录已经放回 = 老丁这条线的对话完成了，问号收起来。 */
+    var _done = false;
+    try { _done = !!(window.Story && Story.state && Story.state.flags && Story.state.flags.recordRead); } catch (e) { }
+    if (_done) { quest.style.display = 'none'; return; }
+    var r = canvasRect(); if (!r) { quest.style.display = 'none'; return; }
+    /* ⚠ 定位必须用**地图真实相机**，不能用「玩家是画布中心」：
+       相机在世界边缘会被夹住（16 号楼在北缘、保安室在南缘都会夹），
+       按玩家算的话问号会偏出老丁头顶几十到几百像素。
+       `CAMG` 是地图 render() 每帧写进来的相机左上角；拿不到再退回 `cam`。 */
+    var cv = document.querySelector('#wrap canvas') || document.querySelector('canvas');
+    var viewW = (typeof VIEW_W !== 'undefined') ? VIEW_W : 480;
+    var viewH = (typeof VIEW_H !== 'undefined') ? VIEW_H : 270;
+    var cs = (cv && r.width ? r.width / viewW : 1) || 1;      // 画布 CSS 缩放
+    var z = (typeof zoom !== 'undefined') ? zoom : 1;
+    var camX = (typeof CAMG !== 'undefined' && CAMG) ? CAMG.x
+      : ((typeof cam !== 'undefined' && cam) ? cam.x : player.x - viewW / 2);
+    var camY = (typeof CAMG !== 'undefined' && CAMG) ? CAMG.y
+      : ((typeof cam !== 'undefined' && cam) ? cam.y : player.y - viewH / 2);
+    var headH = (typeof CH_H !== 'undefined') ? CH_H : 40;
+    var k = z * cs;
+    var sx = r.left + (GUARD.x - camX) * k;                  // 头顶（世界点）
+    var sy = r.top + (GUARD.y - headH - camY) * k;
+    var fx = r.left + (GUARD.x - camX) * k;                  // 脚点
+    var fy = r.top + (GUARD.y - camY) * k;
+    /* 人是不是还在画面里：用精灵包围盒和画布相交，而不是只看头顶一个点。
+       这样只露半个身子时仍算「在画面里」，不会提前变成箭头。 */
+    var halfW = 15 * k;
+    var visible = (fx + halfW > r.left + 2) && (fx - halfW < r.right - 2) &&
+                  (fy > r.top + 2) && (sy < r.bottom - 2);
+    if (visible) {
+      /* 钉在头顶：位置夹进画布，保证贴边时也看得见。 */
+      var qx = Math.max(r.left + 22, Math.min(r.right - 22, sx));
+      /* 纵向按**窗口**夹，不按画布夹：画布上面是 letterbox 空白，
+         问号完全可以浮在那条空白里，钉在头顶才重要。 */
+      var qy = Math.max(44, Math.min(window.innerHeight - 6, sy));
+      quest.className = '';
+      quest.style.left = qx + 'px';
+      quest.style.top = qy + 'px';
+      quest.title = '和老丁说话';
+    } else {
+      /* 不在画面里：贴在画布边缘的安全区，箭头指向老丁。 */
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      var ux = sx - cx, uy = sy - cy, d = Math.hypot(ux, uy) || 1;
+      ux /= d; uy /= d;
+      var hw = Math.max(30, r.width / 2 - 46), hh = Math.max(30, r.height / 2 - 46);
+      var t = Math.min(ux ? hw / Math.abs(ux) : 1e9, uy ? hh / Math.abs(uy) : 1e9);
+      var bx = cx + ux * t, by = cy + uy * t;
+      var ang = Math.atan2(uy, ux) * 180 / Math.PI;          // 箭头默认朝右（chevron）
+      quest.className = 'sq-edge';
+      quest.style.left = bx + 'px';
+      quest.style.top = by + 'px';
+      questArr.style.transform = 'translate(-50%,-50%) rotate(' + ang.toFixed(1) + 'deg)';
+      quest.title = '老丁在画面外 · 点箭头去找他';
+    }
+    quest.style.display = 'block';
+  }
+  /* 160ms 而不是 120ms：每拍一次 getBoundingClientRect + 读 zoom/GUARD，
+     这个价不值当更密；人眼看不出 40ms 的差别。
+     同时留一个清理钩子：退出剧情时把它停掉、把问号摘掉 —— 不停的话，
+     「回主页」以后这拍子还在，每 0.16 秒打断一次主循环。 */
+  var questTimer = setInterval(placeQuest, 160);
+  window.__storyQuestStop = function () {
+    try { clearInterval(questTimer); } catch (e) { }
+    try { quest.remove(); } catch (e) { }
+    try { closeTalk(); } catch (e) { }
+    try { if (playFrame) { playFrame.remove(); playFrame = null; } } catch (e) { }
+  };
+
+  var shade = null;
+  function closeTalk() {
+    try { if (window.StoryUI && StoryUI.close) StoryUI.close('cancel'); } catch (e) { }
+    talkOpen = false; activeOverlay = null;
+    if (shade) { shade.remove(); shade = null; }
+  }
+  var playFrame = null;
+  function openPlayFrame(nick) {
+    closeTalk();
+    try { if (window.StoryUI && StoryUI.hideChapterCard) StoryUI.hideChapterCard(); } catch (e) { }
+    talkOpen = true;                        // 牌局开着，问号先收起来
+    if (playFrame) { playFrame.remove(); playFrame = null; }
+    playFrame = document.createElement('iframe');
+    playFrame.src = '/ddz3d/?story=guard&v=20261126-story1&name=' + encodeURIComponent(nick);
+    playFrame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:140;background:#0c0d0e';
+    document.body.appendChild(playFrame);
+    activeOverlay = playFrame;
+    function onMsg(e) {
+      if (e.origin !== location.origin) return;
+      if (e.data === 'story-guard-win') {
+        window.removeEventListener('message', onMsg);
+        if (playFrame) { playFrame.remove(); playFrame = null; }
+        activeOverlay = null;
+        openTalk('record');                 // 地图不用重新加载，牌局一关直接看记录
+      } else if (e.data === 'story-guard-quit') {
+        window.removeEventListener('message', onMsg);
+        if (playFrame) { playFrame.remove(); playFrame = null; }
+        talkOpen = false; activeOverlay = null;
+      }
+    }
+    window.addEventListener('message', onMsg);
+  }
+  /* ---- 保安室记录本：借宿舍笔记本的做法，纸面更大、页数更多 ---- */
+  var RECORD_PAGES = [
+    { h: '值班交接 · 11 月 19 日 22:00', b: '白班：王建国（08:00-22:00）\n夜班：丁守义（22:00-06:00）\n接班时设备清点：\n  对讲机 2 台（电量满，频道 3）\n  强光手电 2 支（备用电池各 2 节）\n  门禁卡 1 张（南门备用）\n  雨衣 2 件、反光背心 2 件\n钥匙经手：东门、南门、教学楼 A/B 座、图书馆侧门\n交接事项：\n  1. 南门路灯 3 号接触不良，已报修\n  2. 图书馆侧门锁芯发涩，明早处理\n  3. 夜间有雾，西围墙一带加强巡查\n签名：王建国 → 丁守义' },
+    { h: '门禁登记 · 11 月 19 日夜', b: '22:10  学生 3 人由东门入（晚归，登记姓名）\n22:25  学生 2 人由南门入（晚归）\n22:40  学生 1 人由南门入（晚归）\n22:52  教学楼 A 座熄灯\n23:05  教学楼 B 座最后一人离楼\n23:20  图书馆闭馆检查完毕\n23:40  巡查：东门、南门、北围墙一圈正常\n00:15  巡查：西围墙正常，无翻越痕迹\n00:30  巡查：东门、南门正常\n02:10  巡查：教学楼 A/B 门窗关闭\n04:20  巡查：南门正常\n05:50  保洁 2 人由东门入（登记）\n06:00  交接班' },
+    { h: '访客登记 · 11 月 20 日', b: '09:20  外校交流团 6 人\n        单位：市一中\n        事由：教学交流\n        陪同：教务处 李老师\n        证件：已核对，登记 6 人\n14:00  快递员 2 人\n        单位：东门驿站\n        事由：送件\n        去向：东门驿站\n16:30  维修公司 1 人\n        单位：市政照明\n        事由：修南门路灯\n        证件：工作证，已登记\n18:40  家长 1 人\n        事由：接学生\n        登记后由学生本人带入\n21:00  访客全部离校，登记齐全' },
+    { h: '车辆登记 · 11 月 20 日', b: '07:40  教职工车 12 辆（东门入）\n08:05  教职工车 3 辆（南门入）\n10:15  送货车 1 辆（食堂）\n        车牌已登记，司机 1 人\n11:30  送货车离校\n12:10  教职工车 2 辆（外出）\n13:00  教职工车 1 辆（返回）\n15:20  维修工程车 1 辆（南门入）\n        事由：照明维修\n16:40  维修工程车离校\n17:30  教职工车陆续离校\n18:00  东门道闸关闭\n21:20  校内车辆清点：无滞留\n备注：南门道闸 18:10 出现一次抬杆失败，复位后正常' },
+    { h: '夜间巡查 · 11 月 20 日 23:00', b: '23:00  东门：锁闭正常，道闸落杆\n23:02  南门：锁闭正常，路灯 3 号仍闪\n23:06  教学楼 A 座：门窗关闭，无灯光\n23:09  教学楼 B 座：后门锁闭，走廊无灯\n23:12  图书馆：闭馆，侧门锁闭\n23:18  宿舍区：16 号楼东侧路灯闪烁\n23:21  宿舍区：15 号楼正常\n23:25  西围墙：一处围栏松动（已记录）\n23:30  北围墙：正常\n23:35  东门登记 1 人（自称体育场检修）\n23:40  接到教务处电话：试卷清点缺 3 份\n23:45  复查 16 号楼 302 室：门锁完好\n23:50  调取东门登记：检修人员未离校登记\n23:55  上报保卫处值班室' },
+    { h: '失物登记 · 11 月 20 日 23:40', b: '登记编号：SW-2026-1120-03\n地点：16 号楼 302 室\n失主：教务处（代）\n失物：高数月考试卷（A 卷）共 3 份\n      牛皮纸袋封装，封口有骑缝章\n        1 份为打印稿\n        2 份为样卷\n拾获：无\n发现时间：23:38（清点作业时）\n登记人：丁守义\n补充（11-18 报失，同室）：\n  报失人：冯国臣（数学组）\n  失物：办公室钥匙 1 串（3 把）\n        牛皮档案袋 1 个（内装试卷说明）\n  报失时间：11-18 21:10\n  处理：已登记，未找回\n  备注：钥匙牌写“302”\n备注：\n  1. 该时段监控死角，门禁无进出记录\n  2. 302 室门锁完好，窗户从内侧锁闭\n  3. 同楼层其他房间无异常\n移交：待查，已报教务处' },
+    { h: '监控死角说明', b: '1. 16 号楼西侧楼道\n   摄像头 2 年前损坏，线路老化\n   报修 3 次，未更换\n2. 教学楼 B 座后门\n   夜间无照明，监控角度偏\n3. 田径场西看台\n   监控仅覆盖南侧入口\n   看台下方器材室为盲区\n4. 南门西侧围墙\n   行道树遮挡，冬季落叶后略好\n5. 图书馆北侧连廊\n   灯光不足，夜间画面噪点多\n以上位置已列入明年改造计划\n保卫处意见：重点时段加派人工巡查' },
+    { h: '拾获物品清单', b: '11-12  校园卡 1 张（已归还，1 号宿舍）\n11-13  钥匙串 1 串（无人认领，值班室）\n11-14  水杯 1 个（已归还）\n11-15  雨伞 1 把（暂存）\n11-16  耳机 1 副（已归还）\n11-17  雨伞 1 把（暂存）\n11-18  钥匙串 1 串（无人认领）\n11-19  钥匙串 1 串（3 把，钥匙牌“302”）\n        疑为冯国臣老师 11-18 报失的钥匙\n        暂存值班室，待认领\n11-20  牛皮纸袋 1 个（田径场，下午）\n        拾获人：田径队学生（未登记姓名）\n        未上交值班室，据说还在学生手里\n暂存物品合计：雨伞 2 把、钥匙串 3 串\n（田径场牛皮纸袋未上交，另记）\n认领方式：凭学生证到南门保安室\n保管期限：30 天，逾期移交后勤' },
+    { h: '紧急事件记录', b: '本月：无\n上月：\n  10-28  消防演练一次（教学楼 B 座）\n        参加：保卫处、宿管、学生代表\n        用时：18 分钟，全员撤离\n  10-15  夜间停电 1 次（20 分钟）\n        发电机启动正常\n        电梯困人 0 起\n处置流程：\n  1. 先报保卫处值班室\n  2. 视情况报 110 / 119 / 120\n  3. 封控现场，保留监控\n对讲机频道：3 频道（紧急时切 1 频道）' },
+    { h: '体育场器材借用 · 11 月', b: '11-16  田径场射灯 2 盏（体育部 张老师）\n        归还：11-19，完好\n11-18  手推车 1 辆（体育部 张老师）\n        归还：未还\n11-18  西看台钥匙 1 把（体育部 张老师）\n        归还：未还\n11-19  射灯归还，登记签字\n11-20  体育部来电：周六有测试赛\n备注：\n  1. 手推车、钥匙仍在外借\n  2. 西看台照明故障，暂不开放\n  3. 器材室钥匙仅体育部持有\n  4. 借用一律登记，夜间不借出' },
+    { h: '维修记录 · 11 月', b: '11-05  东门道闸：感应迟钝，已调\n11-08  教学楼 A 座：走廊灯 2 盏更换\n11-12  南门路灯 3 号：接触不良\n11-14  图书馆侧门：锁芯润滑\n11-16  田径场西看台：照明故障\n11-18  16 号楼东侧路灯：闪烁\n11-19  宿舍区：热水器检修（后勤）\n11-20  维修公司到场：仅修南门路灯\n        西看台照明未修（配件缺）\n11-20  南门道闸：一次抬杆失败，已复位\n待修：西看台照明、16 号楼路灯、西围墙围栏' },
+    { h: '门禁异常 · 11 月 20 日 23:35', b: '23:35  东门登记 1 人\n        自称：体育场检修\n        证件：工作证（未留复印件）\n        去向：田径场方向\n        同行：无\n23:50  复查东门登记本：无离校记录\n23:55  电话体育部值班：\n        答复：当晚无检修安排\n00:05  巡查田径场：\n        东侧入口正常\n        西看台方向有手电光（距离远）\n00:20  保卫处指示：\n        1. 封闭田径场西侧通道\n        2. 调取周边监控\n        3. 天亮后核查器材室\n备注：该人员身高约 1.75 米，深色外套，背双肩包' },
+    { h: '值班电话记录', b: '11-19 21:10  教务处：明早检查卫生\n11-19 22:30  宿管：16 号楼 302 灯未关\n11-20 08:30  体育部：借用射灯\n11-20 09:05  后勤：维修车到场时间\n11-20 15:00  维修公司：确认到场\n11-20 16:20  教务处：试卷清点提醒\n11-20 23:50  教务处：试卷缺 3 份\n11-21 00:10  保卫处：要求书面报告\n11-21 00:30  体育部：确认无检修安排\n备注：所有来电均有记录，重要事项已上报' },
+    { h: '天气与设施', b: '11-19  阴，夜间小雨\n        气温 9~14℃，东北风 2 级\n11-20  多云转晴，夜间有雾\n        气温 8~16℃，静风\n        能见度：23:00 后不足 200 米\n设施检查：\n  东门道闸：正常\n  南门道闸：正常（一次故障已复位）\n  围墙：西侧一处松动，已临时加固\n  路灯：南门 3 号、16 号楼东侧故障\n  监控：16 号楼西侧楼道盲区\n备注：雾天巡查加倍，重点西围墙' },
+    { h: '投诉与建议', b: '11-16  学生反映：夜间田径场有人活动\n        处理：加派夜巡，未见异常\n11-17  学生反映：西围墙附近有陌生人\n        处理：巡查，未发现\n11-18  教职工反映：南门路灯太暗\n        处理：已报修\n11-19  学生反映：16 号楼楼道灯坏\n        处理：已报后勤\n11-20  无\n建议汇总：\n  1. 西看台加装监控\n  2. 西围墙补装照明\n  3. 夜间田径场封闭管理\n以上建议已提交保卫处' },
+    { h: '试卷移交记录', b: '11-20 23:50  教务处来电：\n        高数月考试卷（A 卷）清点缺 3 份\n        要求协助查找\n11-21 00:05  保卫处值班室：\n        调取东门登记\n        核查 16 号楼 302 室\n11-21 00:20  结论：\n        当晚 23:35 自称检修人员\n        去向田径场，未离校登记\n        体育部确认无检修安排\n11-21 00:30  建议：\n        1. 天亮后核查田径场西看台器材室\n        2. 调取器材借用记录\n        3. 询问体育部钥匙持有人\n11-21 00:40  冯国臣（数学组）来电：\n        确认卷子由其保管\n        11-18 丢过钥匙和档案袋\n        要求调取 16 号楼西侧监控\n移交人：丁守义\n接收人：保卫处 值班室' },
+    { h: '交接班签名', b: '11-19 22:00  王建国 → 丁守义\n11-20 06:00  丁守义 → 王建国\n11-20 22:00  王建国 → 丁守义\n11-21 06:00  丁守义 → 王建国\n每一班交接内容：\n  设备清点：齐全\n  钥匙清点：齐全\n  巡查记录：已填\n  异常事项：已交接\n签名：\n  王建国（手写）\n  丁守义（手写）\n备注：试卷一事已口头交接，书面报告待补' },
+    { h: '末页 · 值班员留言', b: '这几天总觉得田径场那边不对劲。\n西看台的灯坏了半个月，晚上却偶尔亮一下。\n我夜里巡到东侧入口，能看见西看台有光。\n走过去，光就灭了。\n器材室的门锁上个月换过，钥匙只有体育部有。\n手推车借出去一直没还，也没人催。\n要是有人来查卷子的事——\n先去田径场西看台看看，别一个人去。\n带上手电，和对讲机。\n                            —— 丁守义' }
+  ];
+  /* 每页的「我心里」——不是原文复述，而是玩家看到这一页后抓到的重点。
+     放在记录本底部，翻页时淡入，方便不想逐字读原文的玩家快速跟线索。 */
+  var RECORD_THOUGHTS = [
+    '夜班交接……对讲机、强光手电、门禁卡都点过。南门还有一张备用卡。老丁把家底都写在这儿了。',
+    '一整夜的门禁都正常，没有外人进出记录。那卷子是怎么从 302 消失的？',
+    '白天访客不少，但都登记了。维修公司是来修南门路灯的——和西看台没关系。',
+    '维修工程车 15:20 进、16:40 出，时间对得上。可 18:10 道闸抬杆失败过一次……会不会有人借这个空档？',
+    '23:35 那个自称体育场检修的人，没有离校记录。体育部后来说当晚根本没安排检修。',
+    '关键一页：卷子是在 302 丢的，冯老师的钥匙牌也写着 302。门锁完好、窗户内锁——像是有钥匙的人干的。可失物登记只写了 3 份……等等，如果是冯老师自己把卷子挪去教室，302 当然找不到。',
+    '西看台下面是器材室，正好是监控盲区。老丁前面提过，西看台的灯坏了半个月。',
+    '11-19 那串 302 钥匙还没认领。11-20 下午田径场又有人捡到一个牛皮纸袋，没交到值班室——是田径队的学生。先去操场问问。',
+    '这条暂时用不上，但记住对讲机是 3 频道。老丁最后留言也让我带对讲机。',
+    '西看台钥匙和手推车都借出去了，还没还。体育部张老师……他为什么一直不还？',
+    '西看台的灯坏了半个月，维修公司却没修。可老丁说夜里偶尔会亮一下……那光是谁开的？',
+    '身高 1.75、深色外套、双肩包。00:05 西看台有手电光。这个人现在可能还在田径场。',
+    '11-19 晚上 302 的灯没关。那时候卷子还在吗？宿管为什么记得这么清楚？',
+    '那晚有雾，能见度不到 200 米。难怪监控和巡逻都没看清西看台的人。',
+    '不止一个人觉得田径场晚上有人。学生的反映、老丁的留言，都指向西看台。',
+    '冯老师自己也知道钥匙和档案袋丢了。他要求调 16 号楼西侧监控——可那里正好是盲区。移交记录没提卷子被偷，只说他确认卷子由他保管……他会不会把卷子挪到逸夫楼教室了？',
+    '交接班签名齐全，说明不是内部人顺手拿的。那串 302 钥匙，可能还在值班室。',
+    '老丁的留言：西看台、器材室、手电、对讲机。他不敢明说，但已经把我该去的地方写出来了。不过西看台先放一放——今天下午有人在田径场捡到个牛皮纸袋，先去找那个人。'
+  ];
+  function openRecordBook() {
+    closeTalk();
+    try { if (window.StoryUI && StoryUI.hideChapterCard) StoryUI.hideChapterCard(); } catch (e) { }
+    if (!document.getElementById('storyRecordMobileStyle')) {
+      var mobileStyle = document.createElement('style');
+      mobileStyle.id = 'storyRecordMobileStyle';
+      mobileStyle.textContent = '@media(max-width:700px){' +
+        '#storyRecordWrap{padding:8px!important;box-sizing:border-box}' +
+        '#storyRecordPaper{width:100%!important;height:calc(100dvh - 16px)!important}' +
+        '#storyRecordPaper #recBody{padding:12px 14px!important;font-size:14px!important;line-height:1.75!important}' +
+        '#storyRecordPaper>div:first-child{padding:10px 12px 6px!important}' +
+        '#storyRecordPaper>div:last-child{padding:8px!important;gap:5px!important;flex-wrap:wrap}' +
+        '#storyRecordPaper button{min-height:44px!important;padding:6px 9px!important;font-size:12px}' +
+        '#storyRecordPaper #recPos{display:none}' +
+        '}';
+      document.head.appendChild(mobileStyle);
+    }
+    talkOpen = true;                        // 记录本开着，问号先收起来
+    var idx = 0;
+    var wrap = document.createElement('div');
+    wrap.id = 'storyRecordWrap';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:130;background:rgba(6,10,16,.72);display:flex;align-items:center;justify-content:center;padding:16px';
+    var paper = document.createElement('div');
+    paper.id = 'storyRecordPaper';
+    paper.style.cssText = 'width:min(780px,96vw);height:min(86vh,800px);background:#f6efdc;color:#2b2b2b;border-radius:6px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:flex;flex-direction:column;font:16.5px/2.05 "KaiTi","楷体","Microsoft YaHei",serif;overflow:hidden';
+    paper.innerHTML = '<div style="display:flex;align-items:baseline;gap:10px;padding:16px 26px 8px;border-bottom:1px solid #d8cba6">' +
+      '<b id="recHead" style="font-size:17px"></b><span id="recPage" style="margin-left:auto;color:#8a7a55;font-size:12px"></span></div>' +
+      '<div id="recBody" style="flex:1;overflow:auto;padding:16px 34px;white-space:pre-wrap;font-size:16.5px;line-height:2.05;letter-spacing:0.4px"></div>' +
+      '<div style="display:flex;align-items:center;gap:10px;padding:12px 26px 16px;border-top:1px solid #d8cba6">' +
+      '<button type="button" id="recPrev" style="padding:7px 16px;border:1px solid #b8a77c;background:transparent;border-radius:6px;color:#5a4c2c;cursor:pointer">上一页</button>' +
+      '<button type="button" id="recNext" style="padding:7px 16px;border:1px solid #b8a77c;background:transparent;border-radius:6px;color:#5a4c2c;cursor:pointer">下一页</button>' +
+      '<span id="recPos" style="color:#8a7a55;font-size:12px"></span>' +
+      '<button type="button" id="recBack" style="margin-left:auto;padding:7px 18px;border:0;border-radius:6px;background:#8a6f3a;color:#fff;cursor:pointer">放回记录</button></div>';
+    wrap.appendChild(paper); document.body.appendChild(wrap);
+    activeOverlay = wrap;
+    function render() {
+      var p = RECORD_PAGES[idx];
+      paper.querySelector('#recHead').textContent = p.h;
+      paper.querySelector('#recBody').textContent = p.b + '\n\n（本页记录人：丁守义　核对人：王建国）' +
+        '\n（记录时间：11 月 20 日夜班　交接班前复核）' +
+        '\n（如有涂改，以复核签名为准）';
+      paper.querySelector('#recPage').textContent = '第 ' + (idx + 1) + ' / ' + RECORD_PAGES.length + ' 页';
+      paper.querySelector('#recPos').textContent = (idx + 1) + ' / ' + RECORD_PAGES.length;
+      paper.querySelector('#recPrev').disabled = idx === 0;
+      paper.querySelector('#recNext').disabled = idx === RECORD_PAGES.length - 1;
+      paper.querySelector('#recBody').scrollTop = 0;
+    }
+    function thinkThen(continueReading) {
+      var thought = RECORD_THOUGHTS[idx];
+      if (!thought || !window.StoryUI) { continueReading(); return; }
+      window.StoryUI.talk([{ who: 'you', tag: '心里想', text: thought }], {
+        playerName: '我'
+      }).then(function (result) { if (result !== 'cancel') continueReading(); });
+    }
+    paper.querySelector('#recPrev').onclick = function () { if (idx > 0) { idx--; render(); } };
+    paper.querySelector('#recNext').onclick = function () {
+      if (idx < RECORD_PAGES.length - 1) thinkThen(function () { idx++; render(); });
+    };
+    paper.querySelector('#recBack').onclick = function () {
+      thinkThen(function () {
+      wrap.remove();
+      talkOpen = false; activeOverlay = null;
+      document.dispatchEvent(new Event('story-record-finished'));
+      try { var u = new URL(location.href); u.searchParams.delete('guardWin'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { }
+      showTip('记录已放回架上 · 去操场找那个捡到卷子的人');
+      });
+    };
+    wrap.addEventListener('click', function (e) {
+      /* 点空白 = 放回记录（走同一个按钮逻辑，剧情才能推进）。 */
+      if (e.target === wrap) paper.querySelector('#recBack').click();
+    });
+    render();
+  }
+  function talkNick() {
+    var nick = '同学';
+    try { nick = localStorage.getItem('mpNickname') || nick; } catch (e) { }
+    return nick;
+  }
+  /* 一句对话结束时才把问号放回来；如果用户已经开了下一句，就别抢。 */
+  function releaseTalk() {
+    if (!window.StoryUI || !window.StoryUI.isOpen || !window.StoryUI.isOpen()) talkOpen = false;
+  }
+  function guardPortrait() {
+    try {
+      if (window.StoryUI && typeof guardSprite !== 'undefined') {
+        return window.StoryUI.portraitFromSprite(guardSprite);
+      }
+    } catch (e) { }
+    return null;
+  }
+  function guardLine(text, extra) {
+    var o = { who: 'npc', name: '保安 · 老丁', tag: '南门保安室 · 深夜', text: text };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  function youLine(text) { return { who: 'you', text: text }; }
+
+  /* 老丁第一次对话：先寒暄，再亮牌，最后把「一局斗地主」作为选择。 */
+  function openGuardIntro() {
+    if (!window.StoryUI) return;
+    closeTalk();
+    talkOpen = true;
+    var nick = talkNick();
+    var lines = [
+      guardLine('哟，这么晚还在校园里晃？'),
+      guardLine('南门这一片归我管。有事说事，没事早点回宿舍。'),
+      youLine('老丁，我想查一套卷子的丢失记录。'),
+      guardLine('卷子？……高数那套吧。教务处刚打电话来，说清点少了 3 份。'),
+      youLine('记录本能让我看看吗？'),
+      guardLine('能啊。不过夜班就我和值班员两个人，三缺一——你来得正好。'),
+      youLine('所以？'),
+      guardLine('想查记录，先跟我和值班员打一局斗地主。赢了随你翻，输了就别提了。'),
+      youLine('……就一局？'),
+      guardLine('就一局。敢不敢？', {
+        choices: [
+          { label: '再想想', value: 'cancel' },
+          { label: '开局', value: 'play', primary: true }
+        ]
+      })
+    ];
+    window.StoryUI.talk(lines, {
+      npcPortrait: guardPortrait(),
+      npcName: '保安 · 老丁',
+      tag: '南门保安室 · 深夜',
+      playerName: '我'
+    }).then(function (v) {
+      releaseTalk();
+      if (v !== 'play') return;
+      try {
+        if (window.Story && Story.state) {
+          Story.state.flags.guardStarted = true;
+          Story.save();
+        }
+      } catch (e) { }
+      openPlayFrame(nick);
+    });
+  }
+
+  /* 赢牌之后：老丁把记录本递过来，说完再翻开。 */
+  function openRecordIntro() {
+    if (!window.StoryUI) { openRecordBook(); return; }
+    closeTalk();
+    talkOpen = true;
+    var lines = [
+      guardLine('可以啊，牌打得不赖。'),
+      guardLine('记录在这儿。看完放回架上，一页都不能少——这可是要交班的。'),
+      youLine('放心吧，我看完就还。')
+    ];
+    window.StoryUI.talk(lines, {
+      npcPortrait: guardPortrait(),
+      npcName: '保安 · 老丁',
+      tag: '南门保安室 · 深夜',
+      playerName: '我'
+    }).then(function (v) {
+      releaseTalk();
+      if (v === 'cancel') return;
+      openRecordBook();
+    });
+  }
+
+  /* 记录看完以后再找老丁：给一句去操场的方向。 */
+  function openAfterTalk() {
+    if (!window.StoryUI) return;
+    closeTalk();
+    talkOpen = true;
+    var lines = [
+      guardLine('记录看完了？那串 302 钥匙和西看台，够你跑一趟了。'),
+      guardLine('别一个人去。把手电带上。'),
+      youLine('知道了。我先去操场找那个捡到卷子的人。')
+    ];
+    window.StoryUI.talk(lines, {
+      npcPortrait: guardPortrait(),
+      npcName: '保安 · 老丁',
+      tag: '南门保安室 · 深夜',
+      playerName: '我'
+    }).then(function () { releaseTalk(); });
+  }
+
+  function openTalk(kind) {
+    if (kind === 'record') { openRecordIntro(); return; }
+    var st = null;
+    try { st = window.Story && Story.state; } catch (e) { }
+    if (st && st.flags && st.flags.recordRead) { openAfterTalk(); return; }
+    if (st && st.flags && st.flags.guardWin) { openRecordIntro(); return; }
+    openGuardIntro();
+  }
+
+  /* Esc 统一关掉当前剧情遮罩（对话框 / 记录本 / 牌局）。
+     用 capture + stopImmediatePropagation，免得地图别的 Esc 梯子同时响应。 */
+  /* 挂在 document 的捕获段，而不是 window：
+     window 上 72/79 段那两个全局 keydown 比本段先注册、且对 Esc 会
+     stopImmediatePropagation —— 挂在 window 上根本轮不到。document 捕获
+     早于 body 目标、也早于 window 冒泡，能稳定抢到。 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || !activeOverlay) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    var el = activeOverlay;
+    /* 记录本按 Esc = 「放回记录」，走正常按钮逻辑（推进章节、清 URL），
+       不能只是把 DOM 摘掉 —— 否则剧情会卡在保安室章。 */
+    var back = el.querySelector && (el.querySelector('#recBack') || el.querySelector('#storyPutBack'));
+    if (back) { back.click(); return; }
+    try { el.remove(); } catch (err) { }
+    if (playFrame === el) playFrame = null;
+    if (shade === el) shade = null;
+    activeOverlay = null; talkOpen = false;
+  }, true);
+
+  window.__storyQuestDebug = function () {
+    return { talkOpen: !!talkOpen, active: !!activeOverlay,
+             shade: !!shade, play: !!playFrame,
+             activeTag: activeOverlay ? activeOverlay.tagName : '' };
+  };
+  quest.onclick = function () { openTalk('intro'); };
+  if (/[?&]guardWin=1\b/.test(location.search)) setTimeout(function () { openTalk('record'); }, 1200);
 })();
