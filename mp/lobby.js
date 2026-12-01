@@ -1659,6 +1659,7 @@
     const inner=window.catFeed;
     if(typeof inner!=='function'||inner.__mpFoodGuard)return;
     const guarded=function(c){
+      if(token&&!taskState){loadTask();return 'nofood';}
       if(taskState&&taskState.foodLeft<=0)return 'nofood';
       const outer=feedDepth===0;
       feedDepth++;
@@ -1672,7 +1673,7 @@
   }
   wrapCatFeed();
   window.addEventListener('load',wrapCatFeed);
-  window.MPTask={noFood(){return !!(taskState&&taskState.foodLeft<=0)},refresh:loadTask};
+  window.MPTask={noFood(){return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
   bindHits(cv,false);bindHits(ctrCv,true);
   $('mpLoginTab').onclick=()=>setAuthMode('login');$('mpRegisterTab').onclick=()=>setAuthMode('register');$('mpAuthForm').onsubmit=submitAuth;$('mpSolo').onclick=async()=>{
     const button=$('mpSolo');button.disabled=true;$('mpAuthError').textContent='';
