@@ -1233,8 +1233,8 @@
        45 会漏掉那几个门。相邻门相距 148，56 也压不到一起去。 */
     return {gates,gateR:56,x0:zx-80,x1:zx+zw+80,y0:zy-80,y1:zy+zh+80,cx,cy,rx,ry,r,perimeter};
   })();
-  const run={inside:false,prog:-1,dir:0,start:-1,seen:0,lastInside:0};
-  function runReset(){run.prog=-1;run.dir=0;run.start=-1;run.seen=0}
+  const run={inside:false,prog:-1,seen:0,lastInside:0,visited:new Set()};
+  function runReset(){run.prog=-1;run.seen=0;run.visited.clear()}
   function runTick(now){
     if(!MP.connected||scene!=='out'){run.inside=false;runReset();runHudUpdate();return}
     const px=player.x,py=player.y;
@@ -1245,22 +1245,16 @@
     }
     run.inside=true;run.lastInside=now;
     const near=i=>{const g=RUN.gates[i];return Math.hypot(px-g.x,py-g.y)<=RUN.gateR};
-    if(run.prog<0){
-      for(let i=0;i<12;i++)if(near(i)){run.prog=i;run.start=i;run.dir=0;run.seen=0;break}
-    }else{
-      /* dir=0 表示刚上道、方向还没定：两个方向都认，第一次往哪拐就定哪边。
-         玩家多半是随手跑的，不该因为"跑反了"就白跑五圈。 */
-      const options=run.dir===0?[(run.prog+1)%12,(run.prog+11)%12]:[(run.prog+run.dir+12)%12];
-      for(const n of options){
-        if(!near(n))continue;
-        if(run.dir===0)run.dir=n===(run.prog+1)%12?1:-1;
-        run.prog=n;
-        if(n===run.start){
-          if(run.seen>=11)completeLap();     // 回到起点且中间 11 个门都过过 ⇒ 一整圈
-          run.seen=0;                        // 没跑全就重头数，别把半圈攒成整圈
-        }else if(run.seen<11)run.seen++;
-        break;
-      }
+    /* 一圈 = 12 个门都踩到，不要求严格按 0→1→… 顺序：
+       原来的"只认下一个门"在跑偏/切弯时会卡住，HUD 就只剩第一个门。
+       去重集合保证同一个门踩多次不重复计数，抄近路也凑不满 12 个。 */
+    for(let i=0;i<12;i++){
+      if(!near(i)||run.visited.has(i))continue;
+      run.visited.add(i);
+      run.prog=i;
+      run.seen=run.visited.size;
+      if(run.seen>=12){completeLap();runReset();}
+      break;
     }
     runHudUpdate();
   }
