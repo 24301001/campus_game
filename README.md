@@ -20,7 +20,7 @@
 <p>
 <img src="assets/bjtu-logo.svg" alt="北京交通大学" height="84">
 <img src="assets/buaa-logo.svg" alt="北京航空航天大学" height="84">
-<img src="assets/buaa-name.png" alt="北航" height="52">
+<img src="assets/buaa-name.png" alt="北京航空航天大学" height="52">
 </p>
 
 # 像素校园 · Pixel Campus
