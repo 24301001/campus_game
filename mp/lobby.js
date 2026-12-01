@@ -799,7 +799,8 @@
     });
     for(const id of missing.slice(0,20)){
       chatListLoading.add(id);
-      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{});
+      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{})
+        .finally(()=>chatListLoading.delete(id));
     }
     for(const row of rows){
       const p=chatProfile(row.id);
@@ -1383,7 +1384,21 @@
   }
   /* 断线时也允许打开：先用本地留底把窗口画出来，连上之后 welcome 那一段会再拉一次服务端记录。 */
   function openChat(id){if(!me||Number(id)===Number(me.id))return;chatWith=Number(id);$('mpChatList').hidden=true;chatUnread.delete(Number(id));updateChatBadge();$('mpBoard').hidden=true;$('mpNearby').hidden=true;$('mpChat').hidden=false;$('mpChatError').textContent='';const cp=profiles.get(chatWith);if(!cp||!cp.look){ensureProfile(chatWith).then(()=>{if(chatWith===Number(id))renderChat()}).catch(()=>{})}renderChat();if(MP.connected)socketSend({type:'chat.history',withUser:chatWith,limit:30});$('mpChatInput').focus();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
-  async function ensureProfile(id){const p=await api('/profile/'+id);profiles.set(id,p);return p}
+  async function ensureProfile(id){
+    const requestToken=token;
+    for(let attempt=0;;attempt++){
+      try{
+        const profile=await api('/profile/'+id,{timeout:8000});
+        if(requestToken!==token)throw Error('登录状态已变更');
+        profiles.set(id,profile);
+        return profile;
+      }catch(error){
+        if(attempt||requestToken!==token||navigator.onLine===false)throw error;
+        await new Promise(resolve=>setTimeout(resolve,600));
+        if(requestToken!==token)throw error;
+      }
+    }
+  }
   /* 学院不手填：名单由服务端下发（本校真实院系），下拉里选一个；
      账号里原来手写过的旧值保留成一项，但提示重新选择，保存时服务端只认名单内的值。 */
   let collegeList=null;
