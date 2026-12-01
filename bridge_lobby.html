@@ -162,7 +162,15 @@
   var me = null;
   var myRoom = null;          // 我当前在这间房里
   var entered = false;        // 房码只用来进一次，免得轮询反复打断
+  var inviteCode = "";        // 邀请链接里的房间 id（兼容 invite= / room=）
+  var inviteTried = false;
   var $ = function (id) { return document.getElementById(id); };
+
+  try {
+    var inviteParams = new URLSearchParams(location.search);
+    inviteCode = (inviteParams.get("invite") || inviteParams.get("room") || "")
+      .trim().toUpperCase();
+  } catch (e) {}
 
   try { token = localStorage.getItem("mpToken") || ""; } catch (e) {}
 
@@ -297,6 +305,27 @@
       me = d.me;
       $("me").textContent = "我：" + me.nickname;
       renderList(d.rooms);
+      /* 邀请链接打开后自动进对应房间：只试一次，避免每次轮询重复 join。 */
+      if (!myRoom && inviteCode && !inviteTried) {
+        inviteTried = true;
+        var invited = null;
+        for (var k = 0; k < d.rooms.length; k++) {
+          if (String(d.rooms[k].id || "").toUpperCase() === inviteCode) {
+            invited = d.rooms[k];
+            break;
+          }
+        }
+        if (invited) {
+          var invitedPw = invited.locked
+            ? (window.prompt("这间好友房需要密码，请向房主索取：") || "")
+            : "";
+          if (!invited.locked || invitedPw) { join(invited.id, invitedPw); return; }
+          say($("listHint"), "已取消进入好友房。", true);
+          return;
+        }
+        say($("listHint"), "邀请的房间不存在或已关闭（" + inviteCode + "）。", true);
+        return;
+      }
       if (myRoom) {
         var still = null;
         for (var i = 0; i < d.rooms.length; i++) if (d.rooms[i].id === myRoom.id) still = d.rooms[i];
