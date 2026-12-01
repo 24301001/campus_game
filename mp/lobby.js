@@ -240,10 +240,7 @@
   /* BUG-26：访客凭据仅留在当前页面内存。刷新后无法恢复原身份。 */
   async function soloSignIn(){
     const guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};
-    if(!cap.ticket){
-      if(authMode!=='register')setAuthMode('register');
-      throw Error('请先完成滑块验证，再点击暂时单机游览');
-    }
+    if(!cap.ticket)throw Error('请先完成拖动验证，再点击暂时单机游览');
     try{await api('/register',{method:'POST',body:JSON.stringify({...guest,captchaTicket:cap.ticket})})}
     finally{cap.ticket='';capLoad()}
     const result=await api('/login',{method:'POST',body:JSON.stringify(guest)});
@@ -493,7 +490,7 @@
     }catch(err){
       $('mpCapTrack').classList.add('bad');
       capState(err.message||'没对准，再试一次','bad');
-      setTimeout(()=>{if(!$('mpAuthShade').hidden&&authMode==='register')capLoad()},900);
+      setTimeout(()=>{if(!$('mpAuthShade').hidden&&!$('mpCapBox').hidden)capLoad()},900);
     }finally{cap.busy=false}
   }
   function capBind(){
@@ -854,7 +851,9 @@
     btn.onclick=e=>{e.stopPropagation();showProfile(id)};
     return btn;
   }
+  let forumDetailSeq=0;
   function forumSetView(view){
+    forumDetailSeq++;
     $('mpForumListView').hidden=view!=='list';
     $('mpForumCompose').hidden=view!=='compose';
     $('mpForumDetail').hidden=view!=='detail';
@@ -953,7 +952,6 @@
     $('mpForumDetailError').textContent='';
     loadForumDetail(id);
   }
-  let forumDetailSeq=0;
   async function loadForumDetail(id){
     if(!token||Number(forumDetailId)!==Number(id)||$('mpForum').hidden)return;
     const seq=++forumDetailSeq,requestToken=token;
@@ -1708,6 +1706,12 @@
   window.MPTask={noFood(){return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
   bindHits(cv,false);bindHits(ctrCv,true);
   $('mpLoginTab').onclick=()=>setAuthMode('login');$('mpRegisterTab').onclick=()=>setAuthMode('register');$('mpAuthForm').onsubmit=submitAuth;$('mpSolo').onclick=async()=>{
+    if(!cap.ticket){
+      const capBox=$('mpCapBox');
+      if(capBox.hidden){capBind();capBox.hidden=false;capLoad()}
+      $('mpAuthError').textContent='请完成下方拖动验证，再点击暂时单机游览';
+      return;
+    }
     const button=$('mpSolo');button.disabled=true;$('mpAuthError').textContent='';
     try{
       await soloSignIn();
