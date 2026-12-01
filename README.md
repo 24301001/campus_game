@@ -20,12 +20,11 @@
 <p>
 <img src="assets/bjtu-logo.svg" alt="北京交通大学" height="84">
 <img src="assets/buaa-logo.svg" alt="北京航空航天大学" height="84">
-<img src="assets/buaa-name.png" alt="北京航空航天大学" height="52">
 </p>
 
 # 像素校园 · Pixel Campus
 
-**北京交通大学 × 北京航空航天大学 · 一砖一瓦用代码画出来的校园**
+**北京交通大学 · 一砖一瓦用代码画出来的校园**
 
 [![landmarks](https://img.shields.io/badge/landmarks-41-ffd76e?style=flat-square)](#-校园里有什么)
 [![gates](https://img.shields.io/badge/gates-5-c0392b?style=flat-square)](#-校园里有什么)
