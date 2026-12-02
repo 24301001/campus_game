@@ -706,7 +706,7 @@ let lobbyAttempt = 0, lobbyDeadline = 0, lobbyReconnect = 0;
 function showLobbyFailure(message) {
   const box = $('tableList');
   const note = document.createElement('div');
-  note.className = 'room-row'; note.setAttribute('role', 'status'); note.textContent = message;
+  note.className = 'room-row room-error'; note.setAttribute('role', 'status'); note.textContent = message;
   const retry = document.createElement('button');
   retry.type = 'button'; retry.className = 'room-row'; retry.textContent = '重新加载座位表';
   retry.onclick = () => connectLobby('');
