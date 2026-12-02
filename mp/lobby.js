@@ -1180,6 +1180,10 @@
     }
     $('mpPortal').hidden=false;
   }
+  // 地图自身也有邀请按钮；打开牌局抽屉时隐藏地图上的按钮，避免盖在游戏上。
+  const portalInviteStyle=document.createElement('style');
+  portalInviteStyle.textContent='body:has(#ctrP:not([hidden]) #ctrF[src^="/ddz3d/uno3d/"]) > #campusInviteToggle,body:has(#ctrP:not([hidden]) #ctrF[src^="/guandan/"]) > #campusInviteToggle{display:none!important}';
+  document.head.appendChild(portalInviteStyle);
   function portalGo(s){
     if(s.game==='track'){
       closeTopPanels();

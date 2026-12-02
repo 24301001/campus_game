@@ -423,6 +423,10 @@ function shortLabel(c) {
 /* ── 状态应用 ─────────────────────────────────────────────────────── */
 function applyState() {
   if (!S) return;
+  const playing = S.winner < 0;
+  document.documentElement.classList.toggle('uno-playing', playing);
+  const inviteOverlay = document.getElementById('campusInviteOverlay');
+  if (playing && inviteOverlay) inviteOverlay.hidden = true;
   const hand = S.hands[me] || [];
   const hs = hand.map((c) => c.id).join(',');
   if (hs !== shownHandSig) {
@@ -804,6 +808,7 @@ function joinTable(code) {
 }
 
 function backToCover(msg) {
+  document.documentElement.classList.remove('uno-playing');
   inRoom = false;
   S = null; localSt = null;
   roomSeats = [];
