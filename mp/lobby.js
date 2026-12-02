@@ -1190,6 +1190,9 @@
   const portalInviteStyle=document.createElement('style');
   portalInviteStyle.textContent='body:has(#ctrP:not([hidden]) #ctrF[src^="/ddz3d/"]) > #campusInviteToggle,body:has(#ctrP:not([hidden]) #ctrF[src^="/guandan/"]) > #campusInviteToggle{display:none!important}';
   document.head.appendChild(portalInviteStyle);
+  const chatInviteStyle=document.createElement('style');
+  chatInviteStyle.textContent='body:has(#mpChat:not([hidden])) > #campusInviteToggle{display:none!important}';
+  document.head.appendChild(chatInviteStyle);
   function portalGo(s){
     if(s.game==='track'){
       closeTopPanels();
@@ -1453,6 +1456,12 @@
       /* [QODER-FIX #16] 别人的主页按公开/隐藏设置显示：后端已把隐藏项清空，
          这里再按 visibility 兜一层（防止接口变化时把隐藏资料又渲染出来）。 */
       if(!mine){body.append(avatarViewer(p.look));const vis=p.visibility||{},info=document.createElement('dl');info.className='mp-public-info';for(const [key,label] of [['bio','签名'],['college','学院'],['grade','年级'],['tags','兴趣标签']]){if(vis[key]===false)continue;const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;const value=key==='tags'?(p.tags||[]):p[key];if(key==='tags'&&value.length){for(const tag of value){const chip=document.createElement('span');chip.className='mp-tag';chip.textContent=tag;dd.append(chip)}}else dd.textContent=key==='tags'?'未填写':(value||'未填写');row.append(dt,dd);info.append(row)}body.append(info);body.append(activityBlock(id));const button=document.createElement('button');button.className='mp-primary';button.textContent='💬 发起私聊';button.onclick=()=>{closeProfile();openChat(id)};body.append(button);return}
+      const startChat=document.createElement('section');startChat.className='mp-history';
+      const chatHeading=document.createElement('h3');chatHeading.textContent='发起新对话';startChat.append(chatHeading);
+      const chatForm=document.createElement('form');const chatId=document.createElement('input');chatId.className='mp-field';chatId.type='number';chatId.min='1';chatId.placeholder='输入对方玩家 ID';chatId.setAttribute('aria-label','对方玩家 ID');
+      const chatButton=document.createElement('button');chatButton.type='submit';chatButton.className='mp-primary';chatButton.textContent='打开聊天';chatForm.append(chatId,chatButton);startChat.append(chatForm);
+      const chatStatus=document.createElement('p');chatStatus.className='mp-muted';chatStatus.setAttribute('role','status');startChat.append(chatStatus);body.append(startChat);
+      chatForm.onsubmit=async event=>{event.preventDefault();const peer=Number(chatId.value),accountId=Number(me?.id),accountToken=token;if(!Number.isSafeInteger(peer)||peer<1){chatStatus.textContent='请输入有效的玩家 ID。';return}if(peer===accountId){chatStatus.textContent='请输入其他玩家的 ID。';return}chatButton.disabled=true;chatStatus.textContent='正在查找玩家…';try{const target=await api('/profile/'+peer,{timeout:8000});if(!me||Number(me.id)!==accountId||token!==accountToken||profileUser!==id||$('mpProfileShade').hidden)return;profiles.set(peer,target);closeProfile();openChat(peer)}catch(e){if(me&&Number(me.id)===accountId&&token===accountToken&&!$('mpProfileShade').hidden&&profileUser===id)chatStatus.textContent=e.message||'查找失败，请重试。'}finally{chatButton.disabled=false}};
       const friends=document.createElement('section');friends.className='mp-history';
       const heading=document.createElement('h3');heading.textContent='好友';friends.append(heading);
       const row=document.createElement('div');const input=document.createElement('input');input.className='mp-field';input.type='number';input.min='1';input.placeholder='输入玩家 ID';input.setAttribute('aria-label','好友玩家 ID');
