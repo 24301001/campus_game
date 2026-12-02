@@ -270,7 +270,11 @@
       px(cx + 1, HY + 5, 1, 1, '#4a4650');
       px(cx - 3, HY + 5, 1, 1, C.skin);                         // 非齐刘海：左眼外上方空 1 格脸色
       eyesFront();
-      /* 只留眼睛：嘴巴、鼻子、下巴线、腮红全部不画 */
+      // 轻柔的腮红和短笑容随头部起伏，保留眼睛与发型的原有轮廓。
+      const cheek = shade(C.skin, -.10);
+      px(cx - H2 + 1, HY + 8, 1, 1, cheek);
+      px(cx + H2 - 2, HY + 8, 1, 1, cheek);
+      px(cx - 1, HY + 8, 2, 1, shade(C.skin, -.35));
     }
     function headBack() {
       hairMass(HY);
