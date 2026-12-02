@@ -1,0 +1,50 @@
+#mobileHand[hidden]{display:none}
+#mobileHand{display:none}
+#mobilePlayers{display:none}
+
+@media (max-width:700px){
+  html,body{height:100%;height:100dvh;overscroll-behavior:none}
+  canvas{touch-action:none}
+  #phase{top:calc(8px + env(safe-area-inset-top));left:8px;transform:none;max-width:calc(100vw - 102px);padding:6px 9px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #me{top:calc(47px + env(safe-area-inset-top));left:8px;padding:5px 9px;font-size:12px;max-width:calc(100vw - 16px)}
+  #mobilePlayers{position:absolute;top:calc(83px + env(safe-area-inset-top));left:8px;right:8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;pointer-events:none}
+  #mobilePlayers .seat{min-width:0;padding:5px 3px;border:1px solid rgba(189,201,215,.46);border-radius:6px;background:rgba(17,23,32,.7);font-size:11px;line-height:1.25;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #mobilePlayers .seat.self{border-color:#ffd76e;color:#ffd76e}
+  #mobilePlayers .seat.turn{background:rgba(72,116,203,.8);color:#fff}
+  #btnQuit{top:calc(8px + env(safe-area-inset-top));right:8px;min-width:72px;min-height:44px;padding:8px 10px;font-size:13px}
+  #hint{display:none}
+  #acts{width:calc(100vw - 16px);gap:6px;justify-content:center}
+  #acts .act{flex:1 1 0;min-width:0;min-height:46px;padding:9px 5px;font-size:14px;white-space:nowrap}
+  #toast{bottom:calc(256px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 24px);padding:7px 10px;font-size:13px;text-align:center}
+  #result{top:22%;width:max-content;max-width:calc(100vw - 24px);padding:12px 16px;font-size:14px}
+  #colorPick{bottom:calc(262px + env(safe-area-inset-bottom));padding:9px;gap:9px}
+  #colorPick .cbtn{width:48px;height:48px}
+
+  #mobileHand{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:174px;display:block;padding:7px 8px 8px;border:1px solid #65788d;border-radius:10px;background:rgba(17,23,32,.96);pointer-events:auto}
+  #mobileHandHead{display:flex;align-items:center;justify-content:space-between;gap:8px;height:21px;margin-bottom:5px;font-size:12px;color:#edf2f7}
+  #mobileHandStatus{font-size:11px;color:#ced9e6;text-align:right}
+  #mobileHandCards{display:grid;grid-template-rows:repeat(2,66px);grid-auto-flow:column;gap:4px;width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x;overscroll-behavior-x:contain}
+  #mobileHandCards .mobile-card{width:46px;height:66px;padding:0;border:1px solid #ded7c8;border-radius:7px;background:#ede7d9;box-shadow:2px 3px 0 #8c857b,0 5px 10px #0008;transform:perspective(180px) rotateY(-3deg);touch-action:manipulation;user-select:none;-webkit-user-select:none;overflow:hidden}
+  #mobileHandCards .mobile-card img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+  #mobileHandCards .mobile-card[aria-pressed="true"]{outline:3px solid #ffd76e;outline-offset:1px;transform:translateY(-4px) perspective(180px) rotateY(-3deg)}
+  #mobileHandCards .mobile-card:disabled{opacity:.86}
+  #mobileHandCards .mobile-card:focus-visible{outline:2px solid #ffd76e;outline-offset:1px}
+
+  #cover{align-items:flex-start;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 10px calc(12px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+  #cover .card{width:min(420px,100%);min-width:0;max-height:none;padding:18px 14px}
+  #cover h1{font-size:23px;letter-spacing:.04em}
+  #cover p{font-size:13px}
+  #cover .field{gap:6px}
+  #cover .field label{width:34px;flex:none}
+  #cover .field input{min-width:0;min-height:44px;font-size:16px}
+  #cover button{min-height:44px;padding:8px 13px;font-size:14px}
+  #cover button.inline{padding:8px 12px;font-size:14px}
+  #cover .row{gap:8px}
+  #cover .row button{flex:1 1 0;min-width:0}
+  #cover .rooms{max-height:164px}
+  #cover .room-row{min-height:44px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  #mobileHandCards .mobile-card,#cover,#toast,#result,#acts .act{transition:none!important}
+}
