@@ -52,6 +52,22 @@
     return clean($('inpRoom')?.value || params.get('room'));
   }
 
+  const visible = el => !!el && !el.hidden && getComputedStyle(el).display !== 'none';
+  function matchInProgress() {
+    if (/^\/(?:ddz3d|uno3d|guandan)\//.test(path)) {
+      const flag = path.includes('/uno3d/') ? 'uno-playing'
+        : path.startsWith('/guandan/') ? 'guandan-playing' : 'ddz-playing';
+      return document.documentElement.classList.contains(flag);
+    }
+    if (path.startsWith('/ddz/')) return !!$('menu') && !visible($('menu')) && !visible($('lobby')) && !visible($('rooms'));
+    if (path.startsWith('/basketball/')) return ['play', 'over'].includes(window.__bball?.S?.mode);
+    if (path.startsWith('/badminton/')) {
+      const mode = window.__badminton?.info()?.mode;
+      return !!mode && mode !== 'wait';
+    }
+    return false;
+  }
+
   function link() {
     const inTemple = !!window.MPFbwg?.open;
     const u = new URL(inTemple ? '/像素校园_全校地图.html' : target, location.origin);
@@ -65,6 +81,8 @@
 
   const style = document.createElement('style');
   style.textContent = `
+    #campusInviteToggle[hidden]{display:none!important}
+    #campusInviteToggle.campus-invite-inline{position:static;box-shadow:none}
     #campusInviteToggle{position:fixed;top:calc(60px + env(safe-area-inset-top));right:8px;z-index:1000;
       min-height:44px;padding:8px 14px;border:1px solid #dcbf6b;border-radius:9px;background:#172436;
       color:#ffe4a0;font:700 14px/1.2 system-ui,"Microsoft YaHei",sans-serif;box-shadow:0 3px 14px #0006;cursor:pointer}
@@ -99,8 +117,22 @@
     <button type="button" id="campusInviteShare">系统分享</button><button type="button" id="campusInviteClose">关闭</button></div>
     <p id="campusInviteStatus" role="status" aria-live="polite"></p></div>`;
   document.body.append(toggle, overlay);
-  const close = () => { overlay.hidden = true; toggle.focus(); };
+  if (path.startsWith('/badminton/')) {
+    const toolbar = document.querySelector('#topbar .brand');
+    if (toolbar) { toggle.classList.add('campus-invite-inline'); toolbar.append(toggle); }
+  }
+  const close = (restoreFocus = true) => { overlay.hidden = true; if (restoreFocus && !toggle.hidden) toggle.focus(); };
+  function syncInvitation() {
+    const active = matchInProgress();
+    if (toggle.hidden !== active) toggle.hidden = active;
+    if (active && !overlay.hidden) close(false);
+    return active;
+  }
+  new MutationObserver(syncInvitation).observe(document.documentElement, {subtree:true, childList:true, attributes:true, attributeFilter:['class','hidden']});
+  setInterval(syncInvitation, 150);
+  syncInvitation();
   toggle.onclick = () => {
+    if (syncInvitation()) return;
     const invite = link();
     $('campusInviteUrl').value = invite.url;
     const currentTitle = window.MPFbwg?.open ? '森林冰火人' : title;
@@ -111,15 +143,28 @@
     $('campusInviteShare').hidden = typeof navigator.share !== 'function' || isWechat;
     overlay.hidden = false; $('campusInviteCopy').focus();
   };
-  $('campusInviteClose').onclick = close;
+  $('campusInviteClose').onclick = () => close();
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !overlay.hidden) { e.stopPropagation(); close(); } }, true);
+  document.addEventListener('keydown', e => {
+    if (overlay.hidden) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Tab') {
+      const focusable = [...overlay.querySelectorAll('input,button')].filter(el => !el.hidden && !el.disabled);
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  }, true);
+  document.addEventListener('keyup', e => { if (!overlay.hidden) e.stopImmediatePropagation(); }, true);
   $('campusInviteCopy').onclick = async () => {
+    if (syncInvitation()) return;
     const value = $('campusInviteUrl').value;
     try { await navigator.clipboard.writeText(value); $('campusInviteStatus').textContent = '链接已复制，发给好友即可。'; }
     catch { const field = $('campusInviteUrl'); field.focus(); field.select(); $('campusInviteStatus').textContent = '自动复制失败，请长按或选中上方链接后手动复制。'; }
   };
   $('campusInviteShare').onclick = async () => {
+    if (syncInvitation()) return;
     try { await navigator.share({title:`像素校园 · ${title}`,text:`来和我一起玩${title}`,url:$('campusInviteUrl').value}); }
     catch (e) { if (e.name !== 'AbortError') $('campusInviteStatus').textContent = '系统分享未完成，可复制链接发送。'; }
   };
