@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>代码拾遗 · 教室掼蛋</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0d0e;
+               font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: #e8eef6; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .panel { background: rgba(18, 22, 30, .76); border: 1px solid rgba(120, 160, 220, .22);
+           border-radius: 12px; backdrop-filter: blur(6px); }
+  #phase { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+           padding: 7px 18px; font-size: 14px; letter-spacing: .5px; color: #cfe0f4; white-space: nowrap; }
+  #me { position: absolute; top: 14px; left: 14px; padding: 7px 14px; font-size: 13px; color: #b9c8db; }
+  #acts { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+          display: flex; gap: 12px; pointer-events: auto; }
+  .act { pointer-events: auto; cursor: pointer; padding: 13px 30px; border-radius: 10px;
+         border: 1px solid rgba(150, 185, 230, .38); background: rgba(28, 36, 50, .88);
+         color: #dfe9f6; font: 600 15px/1 system-ui, "Microsoft YaHei", sans-serif; }
+  .act:hover { background: rgba(48, 66, 92, .95); }
+  .act.primary { background: #4874cb; border-color: #6c93de; color: #fff; }
+  .act.primary:hover { background: #5b86da; }
+  .act:disabled { opacity: .45; cursor: not-allowed; }
+  #toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%) translateY(8px);
+           padding: 8px 18px; border-radius: 9px; background: rgba(180, 60, 50, .92);
+           font-size: 14px; opacity: 0; transition: .18s; }
+  #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #result { position: absolute; left: 50%; top: 18%; transform: translateX(-50%);
+            padding: 18px 34px; text-align: center; font-size: 16px; line-height: 1.9;
+            opacity: 0; transition: .25s; pointer-events: auto; }
+  #result.on { opacity: 1; }
+  #result:not(.on) { pointer-events: none; }
+  #result b { font-size: 20px; color: #ffd76e; }
+  #result .up { color: #7fd08a; font-weight: 700; }
+  #cover { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+           background: radial-gradient(circle at 50% 40%, rgba(30,42,60,.92), rgba(8,10,14,.97));
+           transition: opacity .35s; }
+  #cover.on { opacity: 1; }
+  #cover:not(.on) { opacity: 0; pointer-events: none; }
+  #cover .card { text-align: center; padding: 30px 46px; min-width: 360px; max-width: 620px; }
+  #cover h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: 2px; color: #eaf1fa; }
+  #cover p { margin: 0 0 14px; color: #93a6bd; font-size: 13px; }
+  #cover .rules { text-align: left; color: #c8d6e6; font-size: 13px; line-height: 1.8; margin: 14px 0 18px; }
+  #cover .rules b { color: #ffd76e; }
+  #cover .field { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  #cover .field label { width: 38px; text-align: right; font-size: 13px; color: #93a6bd; }
+  #cover .field input { flex: 1; padding: 9px 12px; border-radius: 8px; font: 15px/1 system-ui, "Microsoft YaHei", sans-serif;
+    border: 1px solid rgba(120,160,220,.28); background: rgba(10,14,20,.72); color: #e8eef6; outline: none; }
+  #cover .field input:focus { border-color: #6c93de; }
+  #cover button.inline { padding: 9px 16px; font-size: 13px; white-space: nowrap; }
+  #cover .row { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  #netHint { margin: 12px 0 0 !important; min-height: 18px; font-size: 12px; color: #8fa4bd; }
+  .rooms-title { margin: 14px 0 8px; font-size: 12px; color: #8fa4bd; text-align: left; letter-spacing: .5px; }
+  .rooms { max-height: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .room-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+    padding: 8px 12px !important; font-weight: 500 !important; font-size: 13px !important;
+    background: rgba(20,28,40,.86) !important; border: 1px solid rgba(120,160,220,.26) !important;
+    color: #cfe0f4 !important; text-align: left; }
+  .room-row:hover { background: rgba(48,66,92,.95) !important; border-color: #6c93de !important; }
+  .room-row b { color: #ffd76e; font-size: 13px; }
+  .room-row span { color: #8fa4bd; font-size: 12px; }
+  .room-empty { padding: 12px 6px; font-size: 12px; color: #7d8ea3; }
+  #cover [hidden] { display: none !important; }
+
+  #cover button { padding: 11px 26px; font-size: 15px; border-radius: 9px; cursor: pointer;
+                  border: 1px solid #6c93de; background: #4874cb; color: #fff;
+                  font: 600 15px/1 system-ui, "Microsoft YaHei", sans-serif; }
+  #cover button:hover { background: #5b86da; }
+  #cover button:disabled { opacity: .45; cursor: not-allowed; }
+  .room-row:disabled { opacity: .6; cursor: default; }
+  #cover button.ghost { background: rgba(28,36,50,.88); border-color: rgba(150,185,230,.38); color: #dfe9f6; }
+  #hint { position: absolute; right: 14px; bottom: 26px; font-size: 12px; color: #7d8ea3; }
+  #btnQuit { position: absolute; top: 14px; right: 14px; pointer-events: auto; cursor: pointer;
+             padding: 8px 16px; border-radius: 9px; border: 1px solid rgba(150,185,230,.38);
+             background: rgba(28,36,50,.88); color: #dfe9f6; font: 600 13px/1 system-ui, "Microsoft YaHei", sans-serif; }
+  #btnQuit:hover { background: rgba(74,44,46,.95); border-color: #c98a7f; }
+  #roster { position: absolute; top: 58px; right: 14px; width: 220px; padding: 8px 10px;
+            font-size: 12px; line-height: 1.55; display: none; }
+  #roster.on { display: block; }
+  .r-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; }
+  .r-row.turn { background: rgba(72, 116, 203, .28); }
+  .r-row.me .r-name { color: #ffd76e; }
+  .r-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dfe9f6; }
+  .r-team { flex: none; padding: 1px 6px; border-radius: 5px; font-size: 11px; }
+  .r-team.red { background: rgba(190, 80, 70, .35); color: #ffb0a6; }
+  .r-team.blue { background: rgba(70, 110, 190, .35); color: #a9c8ff; }
+  .r-num { flex: none; color: #93a6bd; font-size: 11px; }
+  .r-rank { flex: none; color: #ffd76e; font-size: 11px; }
+  #mobileHand { display: none; }
+  @media (max-width: 700px) {
+    #mobileHand { display: block; position: absolute; left: 8px; right: 8px; bottom: 78px;
+                  max-height: 33vh; overflow: auto; padding: 6px; }
+    #mobileHandCards { display: flex; flex-wrap: wrap; gap: 4px; }
+    #mobileHandCards img { width: 40px; height: 56px; image-rendering: pixelated; }
+    #cover .card { margin: 12px; padding: 22px; min-width: 0; }
+  }
+</style>
+<link rel="stylesheet" href="./mobile.css?v=1">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<link rel="modulepreload" href="./vendor/three.module.js">
+<link rel="modulepreload" href="./vendor/BufferGeometryUtils.js">
+<link rel="modulepreload" href="./room.js?v=14">
+<link rel="modulepreload" href="./furniture.js?v=14">
+<link rel="modulepreload" href="./cards3d.js?v=15">
+<link rel="modulepreload" href="./avatar.js?v=14">
+<link rel="modulepreload" href="./voxel.js?v=11">
+<link rel="modulepreload" href="./looks.js?v=14">
+<link rel="modulepreload" href="./cardface.js?v=11">
+</head>
+<body>
+<div id="hud">
+  <div id="phase" class="panel">准备中</div>
+  <div id="me" class="panel">你</div>
+  <div id="roster" class="panel"></div>
+  <div id="result" class="panel"></div>
+  <div id="toast"></div>
+  <div id="acts"></div>
+  <section id="mobileHand"><strong>我的手牌</strong><div id="mobileHandCards"></div></section>
+  <div id="hint">点牌选中 · 出牌后甩到桌心</div>
+  <button id="btnQuit" hidden>退出</button>
+</div>
+<div id="cover" class="on">
+  <div class="card panel">
+    <h1>教室掼蛋</h1>
+    <p>逸夫楼 YF301 · 三张桌 · 4 人一桌 · 四人两队</p>
+    <div class="field"><label>昵称</label><input id="inpName" maxlength="8" autocomplete="off" placeholder="你的名字"></div>
+    <div class="field"><label>房间</label><input id="inpRoom" maxlength="3" autocomplete="off" placeholder="301">
+      <button id="btnNet" class="inline">加入</button></div>
+    <div class="rooms-title">三张桌（301 / 302 / 303）· 4 人/桌</div>
+    <div id="roomList" class="rooms"><div class="room-empty">正在取房间列表…</div></div>
+    <div class="row">
+      <button id="btnHost">开房（房主）</button>
+      <button id="btnLocal" class="ghost">单机练习</button>
+      <button id="btnLeave" class="ghost" hidden>离开房间</button>
+      <button id="btnReady" hidden>准备</button>
+      <button id="btnStart" hidden>开始对局</button>
+    </div>
+    <p id="netHint"></p>
+    <div class="rules">
+      <p><b>队伍：</b>你和对面一队（红），左右两家一队（蓝）。</p>
+      <p><b>级牌：</b>当前级牌最大（仅次于王）；红桃级牌是“逢人配”，可替代普通牌。</p>
+      <p><b>牌型：</b>单张、对子、三张、三带二、顺子、三连对、钢板、炸弹、同花顺、四王炸。</p>
+      <p><b>升级：</b>对家第 2/3/4 名升 3/2/1 级；双下升 3 级。</p>
+      <p><b>简化：</b>本版本不做进贡/还贡；机器人不主动用逢人配组牌。</p>
+    </div>
+  </div>
+</div>
+</div>
+<script src="./rooms.js?v=1" defer></script>
+<script type="module" src="./main.js?gd3d1"></script>
+<script src="/ddz3d/invite.js?v=20261127-4"></script>
+</body>
+</html>
