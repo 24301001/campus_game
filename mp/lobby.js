@@ -146,7 +146,7 @@
       <div id="mpBoardError" class="mp-error" role="alert" style="padding:0 10px"></div>
     </section>
     <section id="mpChat" class="mp-panel" hidden aria-label="私聊">
-      <div class="mp-head"><span id="mpChatAvatar"></span><span id="mpChatTitle"></span><button type="button" id="mpChatHistory" class="mp-chat-history" title="查看与这位玩家的聊天记录">聊天记录</button><button type="button" id="mpChatReport" class="mp-chat-history" title="举报这位玩家">举报</button><button type="button" id="mpChatBlock" class="mp-chat-history" title="拉黑后双方都不能再发私聊">拉黑</button><button class="mp-icon" id="mpChatClose" aria-label="关闭私聊">×</button></div>
+      <div class="mp-head"><span id="mpChatAvatar"></span><span id="mpChatTitle"></span><button type="button" id="mpChatHistory" class="mp-chat-history" title="查看与这位玩家的聊天记录">聊天记录</button><button type="button" id="mpChatReport" class="mp-chat-history" title="举报这位玩家">举报</button><button type="button" id="mpChatBlock" class="mp-chat-history" title="拉黑后双方都不能再发私聊">拉黑</button><button type="button" class="mp-chat-close" id="mpChatClose" title="收起私聊面板，聊天记录不会丢" aria-label="收起私聊面板">收起</button></div>
       <div id="mpChatLog"></div>
       <form id="mpChatForm"><textarea id="mpChatInput" class="mp-field" maxlength="500" rows="1" placeholder="输入消息，Enter 发送" aria-label="私聊消息"></textarea><button class="mp-primary">发送</button></form>
       <div id="mpChatError" class="mp-error" role="alert" style="padding:0 10px"></div>
@@ -792,8 +792,15 @@
       return {id,last,at:last?new Date(last.at).getTime():0};
     }).sort((a,b)=>b.at-a.at);
     if(!rows.length){
-      const p=document.createElement('p');p.className='mp-chat-empty';
-      p.textContent='还没有聊天对象。在地图上点同学的头像，选「发起对话」。';body.append(p);return;
+      /* [缺陷04] 空列表不再只给一行灰字：图标 + 标题 + 做法 + 一键回到地图。
+         面板盖住了地图，原提示"在地图上点头像"必须先关掉面板，这里直接把出口给出来。 */
+      const box=document.createElement('div');box.className='mp-chat-empty';
+      const icon=document.createElement('div');icon.className='mp-chat-empty-icon';icon.textContent='💬';
+      const title=document.createElement('b');title.textContent='还没有聊天';
+      const tip=document.createElement('p');tip.textContent='在地图上点同学的头像，再选「发起对话」，就能开始私聊。';
+      const go=document.createElement('button');go.type='button';go.className='mp-primary';go.textContent='去地图上找同学';
+      go.onclick=closeChatList;
+      box.append(icon,title,tip,go);body.append(box);return;
     }
     /* 聊天对象可能不在本地 profiles 里：逐个拉 /profile/{id}，拿真实的 look 和昵称再重画 */
     const missing=[...new Set(rows.map(r=>Number(r.id)))].filter(id=>{
@@ -1138,6 +1145,12 @@
   function openTask(){closeTopPanels('mpTask');$('mpTask').hidden=false;renderTask();loadTask()}
   async function loadTask(){if(!token)return;try{setTask(await api('/task/me'))}catch{}}
   function setTask(state){if(!state)return;taskState=state;renderTask();runHudUpdate()}
+  /* 跨北京时间零点：页面不关就一直揣着昨天的 taskState，喂猫/乐跑的守卫会拿
+     昨天的额度拦人（BUG-29）。bjToday() 与服务端 day_text() 同一算法（UTC+8 取日期），
+     对不上就是旧账——定时 15 秒对一次表，对不上就重新拉一次（没跨天不发请求）。 */
+  function bjToday(){return new Date(Date.now()+8*3600e3).toISOString().slice(0,10)}
+  function taskStale(){return !!(token&&taskState&&taskState.day&&taskState.day!==bjToday())}
+  setInterval(()=>{if(taskStale())loadTask()},15000);
 
   /* --- 🌀 传送门 ----------------------------------------------------------
      四颗按钮一键站到楼门口。位置**现算**：拿楼名在 CAMPUS 里找那一行，再用
@@ -1165,6 +1178,11 @@
   ];
   function portalOpen(){
     closeTopPanels('mpPortal');
+    /* 缺陷02（2026-12-02）：传送门列表 #mpPortal 与私聊面板 #mpChat 同占右上角、
+       同为 z-index 46，而 mpChat 在 DOM 里更靠后 ⇒ 私聊开着时列表即使弹出也被
+       整个盖住（缺陷02 原话"点传送门没有反应"）。mpChat 不在 TOP_PANELS，
+       closeTopPanels 管不到它，这里显式收起——聊天记录保留，与缺陷01 同语义。 */
+    if(!$('mpChat').hidden)closeChat();
     const body=$('mpPortalBody');
     if(!body.childElementCount){
       for(const s of PORTAL_SPOTS){
@@ -1306,7 +1324,8 @@
     runHudUpdate();
   }
   function completeLap(){
-    if(taskState&&taskState.runFood)return;  // 今天的乐跑已经领过了，不用再上报
+    if(taskStale()){loadTask()}   // 跨了零点：昨天的"已领过"不作数，重新拉账，圈照报（服务端按当天记账）
+    else if(taskState&&taskState.runFood)return;  // 今天的乐跑已经领过了，不用再上报
     socketSend({type:'task.lap'});
   }
   function runHudUpdate(){
@@ -1579,7 +1598,10 @@
   }
   function activePoint(e,indoor){const c=indoor?ctrCv:cv,r=c.getBoundingClientRect();if(indoor){const z=Math.max(1,Math.min(Math.floor(c.width/CTR_W),Math.floor(c.height/CTR_H))),ox=((c.width-CTR_W*z)/2)|0,oy=((c.height-CTR_H*z)/2)|0;return{x:((e.clientX-r.left)*c.width/r.width-ox)/z,y:((e.clientY-r.top)*c.height/r.height-oy)/z}}return{x:cam.x+((e.clientX-r.left)*VIEW_W/r.width)/zoom,y:cam.y+((e.clientY-r.top)*VIEW_H/r.height)/zoom}}
   function hit(e,indoor){if(!MP.connected||scene!==(indoor?CENTER.room?.key:'out'))return null;const at=activePoint(e,indoor);if(indoor){const n=CENTER.room?.npc;if(n&&Math.abs(at.x-n.x)<18&&Math.abs(at.y-n.y)<28)return null}else{for(const n of [GUIDE,GUARD,AUNT])if(n&&Math.abs(at.x-n.x)<18&&Math.abs(at.y-n.y)<30)return null}return [...peers.values()].filter(p=>{const v=point(p,performance.now());return Math.abs(at.x-v.x)<14&&at.y>=v.y-32&&at.y<=v.y+7}).sort((a,b)=>b.y-a.y)[0]||null}
-  function bindHits(c,indoor){let down=null;c.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=hit(e,indoor);down=p?{id:p.id,x:e.clientX,y:e.clientY}:null});c.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=5)showMenuAt(down.id,e.clientX,e.clientY);down=null});c.addEventListener('pointermove',e=>{c.style.cursor=hit(e,indoor)?'pointer':''});c.addEventListener('pointercancel',()=>down=null)}
+  function bindHits(c,indoor){let down=null;c.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=hit(e,indoor);down=p?{id:p.id,x:e.clientX,y:e.clientY}:null});c.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=5)showMenuAt(down.id,e.clientX,e.clientY);down=null;
+    /* 缺陷01（2026-12-02）：私聊面板开着时，点地图空白处/精灵就把它收起来。
+       聊完天唯一出口曾是无文字的小叉，玩家找不到"收起"这个动作（缺陷01 原话
+       "这个聊天记录怎么收起来"）；点面板外是移动端之外最自然的收起手势。 */if(!$('mpChat').hidden)closeChat()});c.addEventListener('pointermove',e=>{c.style.cursor=hit(e,indoor)?'pointer':''});c.addEventListener('pointercancel',()=>down=null)}
   function outdoorLabelMetrics(scale){
     // Keep the tag close to the player's screen size, even in the whole-map view.
     const font=Math.max(2,Math.min(10,Math.round(10*scale))),small=scale<.5;
@@ -1730,6 +1752,7 @@
     if(typeof inner!=='function'||inner.__mpFoodGuard)return;
     const guarded=function(c){
       if(token&&!taskState){loadTask();return 'nofood';}
+      if(taskStale()){loadTask();return 'nofood';}  // 跨了零点的旧账不可信：先刷新，这一口先不吃
       if(taskState&&taskState.foodLeft<=0)return 'nofood';
       const outer=feedDepth===0;
       feedDepth++;
@@ -1743,7 +1766,7 @@
   }
   wrapCatFeed();
   window.addEventListener('load',wrapCatFeed);
-  window.MPTask={noFood(){return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
+  window.MPTask={noFood(){if(taskStale()){loadTask();return true}return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
   bindHits(cv,false);bindHits(ctrCv,true);
   $('mpLoginTab').onclick=()=>setAuthMode('login');$('mpRegisterTab').onclick=()=>setAuthMode('register');$('mpAuthForm').onsubmit=submitAuth;$('mpSolo').onclick=async()=>{
     if(!cap.ticket){

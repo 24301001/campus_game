@@ -827,15 +827,19 @@ def prune_activity():
 def activity_feed(uid: int, limit: int = ACTIVITY_LIMIT) -> list:
     """一个人最近 30 天的动态：NPC 对话、喂猫、乐跑、留言板发言，按时间倒序。
 
-    NPC 对话只取真正进了模型的（ok/soft），被拦下的尝试不上墙。"""
+    NPC 对话：ok/soft 是真进了模型的，err 是上游没答上的（BUG-30）——失败也上墙，
+    文案里注明，别让"额度扣了"看起来像"答上了"。被拦下的（block/rate/quota/banned）不上墙。"""
     since = time.time() - ACTIVITY_KEEP_DAYS * 86400
     items = []
-    for r in rows("SELECT kind,text,at FROM mp_npc_chat WHERE user_id=? AND verdict IN ('ok','soft') "
+    for r in rows("SELECT kind,text,verdict,at FROM mp_npc_chat WHERE user_id=? AND verdict IN ('ok','soft','err') "
                   "AND at>=? ORDER BY at DESC LIMIT ?", (uid, since, limit)):
         text = (r["text"] or "").strip()
         if text:
+            label = "问了" + npc_kind_name(r["kind"])
+            if r["verdict"] == "err":
+                label += "（没答上）"
             items.append({"at": r["at"], "icon": NPC_ICONS.get(r["kind"], "🤖"),
-                          "label": "问了" + npc_kind_name(r["kind"]), "text": text[:60]})
+                          "label": label, "text": text[:60]})
     for r in rows("SELECT kind,text,at FROM mp_activity WHERE user_id=? AND at>=? "
                   "ORDER BY at DESC LIMIT ?", (uid, since, limit)):
         icon, label = ACTIVITY_KINDS.get(r["kind"], ("·", "动态"))
@@ -2254,11 +2258,15 @@ class Handler(BaseHTTPRequestHandler):
         return user, digest
 
     def npc_gate(self, kind, user, body):
-        """NPC 提问的两道闸。返回 None = 放行，否则返回已经写好的响应。
+        """NPC 提问的两道闸。返回 (refusal, pending, text)。
 
         1. 限速：每人每角色一分钟 8 次、一天 200 次。挡的不是坏人，是**烧钱**——
            一次提问就是一次模型调用，挂个循环就能把额度跑干。
         2. 体检：把这句话归一化后比对一组"想改我设定"的话术。命中就拦，不进模型。
+
+        refusal 不是 None = 已经写好的拒绝响应。放行时 pending 是体检判定（"ok"/"soft"），
+        但在这里**不记账**：上游答没答上要等 proxy() 转发完才知道。成功标记提前写，
+        上游一挂额度就被白扣、动态里还挂着成功记录（BUG-30）。
         """
         uid = int(user["id"]) if user else 0
         name = npc_kind_name(kind)
@@ -2269,21 +2277,21 @@ class Handler(BaseHTTPRequestHandler):
             tail = "永久停用" if not until else "解禁时间 " + datetime.fromtimestamp(until).strftime("%m-%d %H:%M")
             why = ("（" + ban["reason"] + "）") if ban["reason"] else ""
             return self.send_json(403, {"error": f"管理员已停用你对{name}的提问{why}，{tail}。",
-                                        "npcBan": True})
+                                        "npcBan": True}), None, ""
         ok, msg = npc_guard.check_rate(uid, kind)
         if not ok:
             print(f"[npc] 限速 kind={kind} uid={uid}：{msg}")
             npc_log(uid, kind, "", "rate")
-            return self.send_json(429, {"error": msg, "retryAfter": 60})
+            return self.send_json(429, {"error": msg, "retryAfter": 60}), None, ""
         used, limit = npc_today_count(uid, kind), npc_user_limit(uid, kind)
         if used >= limit:
             npc_log(uid, kind, "", "quota")
             return self.send_json(429, {"error": f"今天已经跟{name}问了 {used} 次，到每日上限（{limit} 次）了，明天再来。",
-                                        "npcQuota": True, "limit": limit})
+                                        "npcQuota": True, "limit": limit}), None, ""
         try:
             data = json.loads(body.decode("utf-8", "replace") or "{}")
         except Exception:
-            return None
+            return None, None, ""
         text = ""
         for key in ("question", "message", "content", "q"):
             if isinstance(data.get(key), str):
@@ -2293,13 +2301,11 @@ class Handler(BaseHTTPRequestHandler):
         if verdict == "block":
             print(f"[npc] 拦下可疑提问 kind={kind} uid={uid} 原文={text[:150]!r}")
             npc_log(uid, kind, text, "block")
-            return self.send_json(400, {"error": reason, "blocked": "injection"})
+            return self.send_json(400, {"error": reason, "blocked": "injection"}), None, ""
         if verdict == "soft":
             print(f"[npc] 可疑但放行 kind={kind} uid={uid} 信号={reason} 原文={text[:100]!r}")
-            npc_log(uid, kind, text, "soft")
-        else:
-            npc_log(uid, kind, text, "ok")
-        return None
+            return None, "soft", text
+        return None, "ok", text
 
     def proxy(self, path):
         browser_user, digest = self.browser_session()
@@ -2329,6 +2335,7 @@ class Handler(BaseHTTPRequestHandler):
             permitted = kind in grants.get(digest, set())
         if not permitted and path not in NPC_HEALTH_PATHS:
             return self.send_json(403, {"error": "请从校园地图进入该角色"})
+        pending, question_text = "", ""
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if size < 0 or size > 20 * 1024 * 1024:
@@ -2340,7 +2347,7 @@ class Handler(BaseHTTPRequestHandler):
             chat_path = path.rstrip("/").endswith("/api/chat") or (
                 kind == "agent" and path.rstrip("/") == "/api/agent/chat")
             if body and chat_path:
-                refused = self.npc_gate(kind, browser_user, body)
+                refused, pending, question_text = self.npc_gate(kind, browser_user, body)
                 if refused is not None:
                     return refused
             headers = {k: v for k, v in self.headers.items()
@@ -2350,6 +2357,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 conn.request(self.command, self.path, body=body, headers=headers)
                 upstream = conn.getresponse()
+                # [QODER-FIX BUG-30] 上游答完才记账：2xx/3xx 才算这次提问成功（ok/soft）；
+                # 4xx/5xx 记 err——不进额度、不进成功动态，管理员 NPC 记录里看得到失败。
+                if pending:
+                    npc_log(int(browser_user["id"]), kind, question_text,
+                            pending if 200 <= upstream.status < 400 else "err")
                 self.send_response(upstream.status)
                 for key, value in upstream.getheaders():
                     if key.lower() not in ("connection", "transfer-encoding", "keep-alive"):
@@ -2360,6 +2372,9 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 conn.close()
         except (OSError, TimeoutError, http.client.HTTPException):
+            # 连接层失败（服务没起、超时、响应中断）同样记 err，额度不动。
+            if pending:
+                npc_log(int(browser_user["id"]), kind, question_text, "err")
             try:
                 self.send_json(502, {"error": "角色服务未启动或暂不可用"})
             except OSError:
@@ -3218,6 +3233,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/mp/profile/me":
                     return self.send_json(200, public_profile(u["id"], u["id"]))
                 if path == "/api/mp/task/me":
+                    # 页面开着跨零点的用户不会重新登录，"当天第一次进来"的那份粮没人发；
+                    # 第一次来查任务就算"当天进来"，在这里补发（重复调用不叠加，天花板仍是 2 份/天）。
+                    daily_grant(u["id"], "login")
                     return self.send_json(200, daily_state(u["id"]))
                 if path == "/api/mp/forum/posts":
                     try:
