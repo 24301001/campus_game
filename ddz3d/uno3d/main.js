@@ -702,31 +702,72 @@ function getToken() {
   try { return localStorage.getItem('mpToken') || ''; } catch (e) { return ''; }
 }
 
-function connectLobby(autoCode) {
+let lobbyAttempt = 0, lobbyDeadline = 0, lobbyReconnect = 0;
+function showLobbyFailure(message) {
+  const box = $('tableList');
+  const note = document.createElement('div');
+  note.className = 'room-row'; note.setAttribute('role', 'status'); note.textContent = message;
+  const retry = document.createElement('button');
+  retry.type = 'button'; retry.className = 'room-row'; retry.textContent = '重新加载座位表';
+  retry.onclick = () => connectLobby('');
+  box.replaceChildren(note, retry);
+  $('netHint').textContent = message;
+}
+function connectLobby(autoCode, quiet = false) {
+  const attempt = ++lobbyAttempt;
+  clearTimeout(lobbyDeadline); clearTimeout(lobbyReconnect);
+  if (net) { try { net.close(); } catch (e) {} }
+  net = null;
   const token = getToken();
   if (!token) {
-    $('netHint').textContent = '先在校园大厅登录，再回来进教室联机';
+    showLobbyFailure('未登录：请先在校园大厅登录，也可以单机练习');
     return;
   }
-  if (net) { try { net.close(); } catch (e) {} }
+  if (!quiet) {
+    $('tableList').textContent = '正在取座位表…';
+    $('netHint').textContent = '正在连接，最长等待 12 秒';
+  }
+  let expired = false;
+  const current = () => attempt === lobbyAttempt && !expired;
+  const reconnect = () => {
+    clearTimeout(lobbyReconnect);
+    lobbyReconnect = setTimeout(() => { if (attempt === lobbyAttempt && (!net || !net.open)) connectLobby('', true); }, 2500);
+  };
+  lobbyDeadline = setTimeout(() => {
+    if (!current()) return;
+    expired = true;
+    showLobbyFailure('座位表加载超时，请检查网络后重试');
+    if (net) net.close();
+    reconnect();
+  }, 12000);
   net = connectUno({
     token, code: autoCode || '', stage: STAGE,
-    onReady: (user) => { myUserId = user.id; myName = user.name; },
-    onRoom: onRoom,
-    onState: onState,
-    onStage: onStage,
-    onLook: onLook,
-    onErr: (msg) => {
-      $('netHint').textContent = msg;
-      toast(msg);
+    onReady: user => { if (current()) { myUserId = user.id; myName = user.name; } },
+    onRoom: m => { if (current()) onRoom(m); },
+    onState: m => { if (current()) onState(m); },
+    onStage: m => {
+      if (!current()) return;
+      clearTimeout(lobbyDeadline); clearTimeout(lobbyReconnect);
+      $('netHint').textContent = '座位表已更新，点一张桌加入';
+      onStage(m);
+    },
+    onLook: m => { if (current()) onLook(m); },
+    onErr: msg => {
+      if (!current()) return;
+      if (!inRoom) showLobbyFailure(msg || '座位表加载失败，请重试');
+      else toast(msg);
     },
     onClose: () => {
+      if (!current()) return;
+      clearTimeout(lobbyDeadline);
       if (inRoom) backToCover('连接断了');
-      else $('netHint').textContent = '座位表连接中断，正在重连…';
-      setTimeout(() => { if (!net || !net.open) connectLobby(''); }, 2500);
+      showLobbyFailure('座位表连接中断，请检查网络或点击重试');
+      reconnect();
     },
   });
+  if (!net) { clearTimeout(lobbyDeadline); reconnect(); }
 }
+window.addEventListener('online', () => { if (!net || !net.open) connectLobby('', true); });
 
 function onStage(m) {
   stageRooms = m.rooms || {};
@@ -1008,7 +1049,7 @@ const autoRoom = (Q.get('room') || '').toUpperCase();
 if (getToken()) {
   connectLobby(TABLES.some((t) => t.code === autoRoom) ? autoRoom : '');
 } else {
-  $('netHint').textContent = '未登录：可以单机练习；登录校园后回这里就能进教室联机';
+  showLobbyFailure('未登录：可以单机练习；登录校园后回这里就能进教室联机');
 }
 
 /* 调试口：验收时用，不影响正常玩 */
