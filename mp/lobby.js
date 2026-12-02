@@ -146,7 +146,7 @@
       <div id="mpBoardError" class="mp-error" role="alert" style="padding:0 10px"></div>
     </section>
     <section id="mpChat" class="mp-panel" hidden aria-label="私聊">
-      <div class="mp-head"><span id="mpChatAvatar"></span><span id="mpChatTitle"></span><button type="button" id="mpChatHistory" class="mp-chat-history" title="查看与这位玩家的聊天记录">聊天记录</button><button type="button" id="mpChatReport" class="mp-chat-history" title="举报这位玩家">举报</button><button type="button" id="mpChatBlock" class="mp-chat-history" title="拉黑后双方都不能再发私聊">拉黑</button><button class="mp-icon" id="mpChatClose" aria-label="关闭私聊">×</button></div>
+      <div class="mp-head"><span id="mpChatAvatar"></span><span id="mpChatTitle"></span><button type="button" id="mpChatHistory" class="mp-chat-history" title="查看与这位玩家的聊天记录">聊天记录</button><button type="button" id="mpChatReport" class="mp-chat-history" title="举报这位玩家">举报</button><button type="button" id="mpChatBlock" class="mp-chat-history" title="拉黑后双方都不能再发私聊">拉黑</button><button type="button" class="mp-chat-close" id="mpChatClose" title="收起私聊面板，聊天记录不会丢" aria-label="收起私聊面板">收起</button></div>
       <div id="mpChatLog"></div>
       <form id="mpChatForm"><textarea id="mpChatInput" class="mp-field" maxlength="500" rows="1" placeholder="输入消息，Enter 发送" aria-label="私聊消息"></textarea><button class="mp-primary">发送</button></form>
       <div id="mpChatError" class="mp-error" role="alert" style="padding:0 10px"></div>
@@ -1548,7 +1548,10 @@
   }
   function activePoint(e,indoor){const c=indoor?ctrCv:cv,r=c.getBoundingClientRect();if(indoor){const z=Math.max(1,Math.min(Math.floor(c.width/CTR_W),Math.floor(c.height/CTR_H))),ox=((c.width-CTR_W*z)/2)|0,oy=((c.height-CTR_H*z)/2)|0;return{x:((e.clientX-r.left)*c.width/r.width-ox)/z,y:((e.clientY-r.top)*c.height/r.height-oy)/z}}return{x:cam.x+((e.clientX-r.left)*VIEW_W/r.width)/zoom,y:cam.y+((e.clientY-r.top)*VIEW_H/r.height)/zoom}}
   function hit(e,indoor){if(!MP.connected||scene!==(indoor?CENTER.room?.key:'out'))return null;const at=activePoint(e,indoor);if(indoor){const n=CENTER.room?.npc;if(n&&Math.abs(at.x-n.x)<18&&Math.abs(at.y-n.y)<28)return null}else{for(const n of [GUIDE,GUARD,AUNT])if(n&&Math.abs(at.x-n.x)<18&&Math.abs(at.y-n.y)<30)return null}return [...peers.values()].filter(p=>{const v=point(p,performance.now());return Math.abs(at.x-v.x)<14&&at.y>=v.y-32&&at.y<=v.y+7}).sort((a,b)=>b.y-a.y)[0]||null}
-  function bindHits(c,indoor){let down=null;c.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=hit(e,indoor);down=p?{id:p.id,x:e.clientX,y:e.clientY}:null});c.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=5)showMenuAt(down.id,e.clientX,e.clientY);down=null});c.addEventListener('pointermove',e=>{c.style.cursor=hit(e,indoor)?'pointer':''});c.addEventListener('pointercancel',()=>down=null)}
+  function bindHits(c,indoor){let down=null;c.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p=hit(e,indoor);down=p?{id:p.id,x:e.clientX,y:e.clientY}:null});c.addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<=5)showMenuAt(down.id,e.clientX,e.clientY);down=null;
+    /* 缺陷01（2026-12-02）：私聊面板开着时，点地图空白处/精灵就把它收起来。
+       聊完天唯一出口曾是无文字的小叉，玩家找不到"收起"这个动作（缺陷01 原话
+       "这个聊天记录怎么收起来"）；点面板外是移动端之外最自然的收起手势。 */if(!$('mpChat').hidden)closeChat()});c.addEventListener('pointermove',e=>{c.style.cursor=hit(e,indoor)?'pointer':''});c.addEventListener('pointercancel',()=>down=null)}
   function outdoorLabelMetrics(scale){
     // Keep the tag close to the player's screen size, even in the whole-map view.
     const font=Math.max(2,Math.min(10,Math.round(10*scale))),small=scale<.5;

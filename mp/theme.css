@@ -316,6 +316,10 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
 #mpRoot #mpChat #mpChatAvatar .mp-avatar{width:39px;height:39px}
 #mpRoot .mp-chat-history{flex:none;background:transparent;border:0;color:#326f5a;font-size:12px;font-weight:700;padding:6px 4px}
 #mpRoot .mp-chat-history:hover{text-decoration:underline}
+/* 缺陷01（2026-12-02）：右上角原来只是一枚无文字的灰色小 ×，玩家找不到「收起」；
+   换成带文字的实体按钮，与左侧三个文字操作用同一套视觉语言。 */
+#mpRoot .mp-chat-close{flex:none;border:1px solid #d8e2dd;background:#fff;color:#40514b;font-size:12px;font-weight:700;padding:7px 12px;border-radius:7px}
+#mpRoot .mp-chat-close:hover{border-color:#58a985;color:#17694a;background:#eef6f1}
 #mpRoot #mpChatLog{background:#fff;padding:16px 15px;scrollbar-color:#cad6d1 transparent}
 #mpRoot #mpChatLog .mp-empty{color:#63756d;padding:36px 12px}
 #mpRoot .mp-chat-separator{text-align:center;color:#6d7d78;font-size:11px;margin:11px 0 19px;font-variant-numeric:tabular-nums}
