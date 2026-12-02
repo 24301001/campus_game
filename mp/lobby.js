@@ -1155,6 +1155,11 @@
   ];
   function portalOpen(){
     closeTopPanels('mpPortal');
+    /* 缺陷02（2026-12-02）：传送门列表 #mpPortal 与私聊面板 #mpChat 同占右上角、
+       同为 z-index 46，而 mpChat 在 DOM 里更靠后 ⇒ 私聊开着时列表即使弹出也被
+       整个盖住（缺陷02 原话"点传送门没有反应"）。mpChat 不在 TOP_PANELS，
+       closeTopPanels 管不到它，这里显式收起——聊天记录保留，与缺陷01 同语义。 */
+    if(!$('mpChat').hidden)closeChat();
     const body=$('mpPortalBody');
     if(!body.childElementCount){
       for(const s of PORTAL_SPOTS){
