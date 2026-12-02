@@ -310,7 +310,7 @@
   <span id="ctrHudHint"></span>
 </div>
 <div id="ctrTip" hidden></div>
-<div id="ctrP" hidden><iframe id="ctrF" title="刷题平台" referrerpolicy="no-referrer"></iframe><button type="button" id="mobilePlatformBack">返回地图</button><a id="mobilePlatformOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>单独打开</a></div>
+<div id="ctrP" hidden><iframe id="ctrF" title="刷题平台" referrerpolicy="no-referrer" allow="pointer-lock; fullscreen; autoplay; clipboard-write; web-share"></iframe><button type="button" id="mobilePlatformBack">返回地图</button><a id="mobilePlatformOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>单独打开</a></div>
 <!-- 猫宠「对猫的动作」轮盘（第四十四轮）。⚠️ 摆在脚本标签**之前**、**#hud 之外** ——
      78_wheel.js 加载期就取它；塞进 #hud 会因为 pointer-events:none 而点不动。
      ⚠️ 四个扇区只放**动作**，一个字的好感数字都不许出现（交互.md §六）。
@@ -30169,10 +30169,10 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 </script>
-<script src="mp/mobile-controls.js?v=20261113-controls3"></script>
+<script src="mp/mobile-controls.js?v=20261202-clipboard"></script>
 <script src="mp/look.js?v=20261106-arm3"></script>
 <script src="pixel-3d/pixel-3d.js?v=20261031-main3d"></script>
-<script src="mp/lobby.js?v=20261202-portal-return"></script>
+<script src="mp/lobby.js?v=20261202-invite-layer"></script>
 <!-- 小应用日活埋点：盯 #ctrF 的 src，开了哪个应用就记一笔（后台按天去重） -->
 <script src="mp/app-track.js?v=20261104-admin"></script>
 <script src="mp/duo1-bridge.js?v=duobridge04"></script>

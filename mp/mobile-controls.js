@@ -129,7 +129,7 @@
     const frame = document.getElementById('ctrF');
     if (!drawer || !frame) return;
     if (CENTER.plat && typeof ctrClosePlatform === 'function') ctrClosePlatform();
-    frame.setAttribute('allow', 'pointer-lock; fullscreen; autoplay');
+    frame.setAttribute('allow', 'pointer-lock; fullscreen; autoplay; clipboard-write; web-share');
     frame.title = kind === 'ddz' ? '像素校园 · 斗地主'
       : kind === 'guandan3d' ? '像素校园 · 教室掼蛋'
       : kind === 'uno3d' ? '像素校园 · UNO 3D' : '躲猫猫 · 房间大厅';

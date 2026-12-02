@@ -117,7 +117,7 @@
   $('campusInviteCopy').onclick = async () => {
     const value = $('campusInviteUrl').value;
     try { await navigator.clipboard.writeText(value); $('campusInviteStatus').textContent = '链接已复制，发给好友即可。'; }
-    catch { $('campusInviteUrl').select(); $('campusInviteStatus').textContent = '请长按链接并选择复制。'; }
+    catch { const field = $('campusInviteUrl'); field.focus(); field.select(); $('campusInviteStatus').textContent = '自动复制失败，请长按或选中上方链接后手动复制。'; }
   };
   $('campusInviteShare').onclick = async () => {
     try { await navigator.share({title:`像素校园 · ${title}`,text:`来和我一起玩${title}`,url:$('campusInviteUrl').value}); }
