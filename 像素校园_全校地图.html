@@ -233,7 +233,14 @@
     #mobilePlayPanel h2{margin:0 0 9px;font:700 15px/1.3 system-ui,sans-serif;color:#ffd76e}
     #mobilePlayPanel button{display:block;width:100%;min-height:44px;margin-top:6px;text-align:left;padding:0 12px;font-size:14px}
     #mobilePlayPanel p{margin:9px 1px 0;color:#b9c9d5;font:12px/1.5 system-ui,sans-serif}
-    body:has(#ctrP:not([hidden])) #mobileControls{display:none}
+    /* 缺陷03（2026-12-02）：打开游戏时收起手机控件，避免摇杆停在游戏画面上并
+       继续接管触摸。覆盖三类入口：#ctrP（躲猫猫/斗地主/掼蛋等全屏抽屉）、
+       #fbwgShade（森林冰火人·元素庙）、#unoShade（UNO 牌局）。三个容器都在
+       #mpRoot 内且 pointer-events:none，点击会穿透到下面的摇杆，因此必须整块
+       display:none；各容器内部的「返回地图 / 离开」按钮不受影响。 */
+    body:has(#ctrP:not([hidden])) #mobileControls,
+    body:has(#fbwgShade:not([hidden])) #mobileControls,
+    body:has(#unoShade:not([hidden])) #mobileControls{display:none}
     #mobilePlatformBack{top:calc(8px + env(safe-area-inset-top));right:8px;z-index:2;touch-action:manipulation}
     #mobilePlatformOpen{position:absolute;top:calc(60px + env(safe-area-inset-top));right:8px;z-index:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:1px solid #687783;border-radius:8px;background:rgba(22,29,38,.96);color:#f5f0e5;text-decoration:none;font:600 13px/1 system-ui,sans-serif}
     #mobilePlatformOpen[hidden]{display:none}
