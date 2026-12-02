@@ -702,6 +702,10 @@ function applyView(v, opts = {}) {
   if (!v) return;
   const prev = V;
   V = v;
+  const playing = v.phase !== 'over';
+  document.documentElement.classList.toggle('ddz-playing', playing);
+  const inviteOverlay = document.getElementById('campusInviteOverlay');
+  if (playing && inviteOverlay) inviteOverlay.hidden = true;
   const sig = v.names[1] + '|' + v.names[2] + '|' + JSON.stringify(peerLooks);
   if (sig !== shownNames) {
     shownNames = sig;
@@ -1127,6 +1131,7 @@ function launchOnline() {
 }
 
 function backToCover(msg) {
+  document.documentElement.classList.remove('ddz-playing');
   try { net && net.close(); } catch (e) {}
   net = null; st = null; V = null; pending = false; inRoom = false;
   startRequestPending = false;
