@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>代码拾遗</title>
+<link rel="stylesheet" href="gym.css">
+</head>
+<body>
+<canvas id="scene" width="2560" height="1440"></canvas>
+<div id="fade"></div>
+
+<div id="placeHud">
+  <div class="place-kicker">CAMPUS BADMINTON</div>
+  <div class="place-name">老体育馆</div>
+  <div class="place-sub" id="placeSub">按 F 进入体育馆</div>
+</div>
+
+<button id="prompt" type="button">
+  <kbd>F</kbd><span id="promptText">进入体育馆</span>
+</button>
+<div id="walkHint">WASD / 方向键 移动　·　F 互动　·　Esc 返回</div>
+
+<div id="lobby" hidden>
+  <div class="board">
+    <div class="frame">
+      <span class="pin a"></span><span class="pin b"></span><span class="pin c"></span><span class="pin d"></span>
+      <div class="head">
+        <div class="title-wrap">
+          <svg class="shuttle" viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M20 3 L9 17 L14 18 L20 10 L26 18 L31 17 Z" fill="#f2ead7"/>
+            <path d="M20 3 L14 18 L20 22 L26 18 Z" fill="#d8cdb6"/>
+            <path d="M11 17 L9 27 L17 23 L20 18 Z" fill="#efe7d6"/>
+            <path d="M29 17 L31 27 L23 23 L20 18 Z" fill="#efe7d6"/>
+            <circle cx="20" cy="25" r="5" fill="#c8543d"/>
+            <path d="M15 27 Q20 32 25 27" fill="#a9402e"/>
+          </svg>
+          <h1>羽毛球 · 球场大厅</h1>
+        </div>
+        <button class="who" id="me" type="button">我：球友</button>
+        <span class="back" id="backHint">按 <kbd>Esc</kbd> 回球馆</span>
+        <button class="close" id="closeBtn" type="button" hidden>关闭大厅</button>
+      </div>
+      <div class="rule"></div>
+
+      <main>
+        <section class="col" id="listCol">
+          <h2>今日球场</h2>
+          <p class="tip">两人一间：一位房主、一位挑战者，下一局重新开房。<br>房主建好球场，另一位进房点「准备」，房主才能开始。</p>
+          <div class="create-row">
+            <input id="nameIn" placeholder="球场名（默认用你的昵称）" maxlength="24">
+            <input id="passIn" type="password" placeholder="房间密码，留空=公开" maxlength="16">
+            <button class="primary" id="createBtn" type="button">开一间</button>
+          </div>
+          <ul id="rooms"><li class="empty">正在载入球场…</li></ul>
+          <div class="hint" id="listHint"></div>
+        </section>
+
+        <section class="col" id="roomCol" hidden>
+          <h2 id="roomTitle">球场</h2>
+          <div id="seats"></div>
+          <div class="actions">
+            <button id="readyBtn" type="button">准备</button>
+            <button class="primary" id="startBtn" type="button" disabled>开始比赛</button>
+            <button id="enterBtn" type="button" hidden>进入比赛</button>
+            <button id="endBtn" type="button" hidden>结束本局</button>
+            <button id="leaveBtn" type="button">离开房间</button>
+          </div>
+          <div class="hint" id="roomHint"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div id="countdown" hidden>
+  <div class="cd-kicker">COURT READY</div>
+  <div class="cd-num" id="cdNum">3</div>
+  <div class="cd-sub" id="cdSub">即将进入球场…</div>
+</div>
+
+<script type="module" src="gym.js"></script>
+<script src="/ddz3d/invite.js?v=20261127-4"></script>
+</body>
+</html>

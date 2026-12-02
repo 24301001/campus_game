@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>代码拾遗</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div class="brand">
+      <button id="helpBtn" class="help-btn" type="button" aria-haspopup="dialog" aria-controls="helpOverlay" aria-expanded="false">
+        <span class="help-mark">?</span>
+        <span>操作说明</span>
+      </button>
+      <span class="brand-mark">BADMINTON</span>
+      <span class="brand-name">像素校园 · 火柴人羽毛球</span>
+    </div>
+    <div class="room">
+      <span class="lbl">球场</span>
+      <b id="roomCode">----</b>
+      <button id="backBtn" type="button">返回球场</button>
+      <button id="restartBtn" type="button">重开比赛</button>
+    </div>
+    <div id="netStatus">正在连接…</div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <div id="scoreboard">
+      <div class="side" id="scoreLeft">
+        <div class="who">
+          <span class="dot"></span>
+          <span class="name">橙方</span>
+          <span class="you" hidden>你</span>
+          <span class="serve" hidden>发球</span>
+        </div>
+        <div class="pts">0</div>
+        <div class="games">局 0</div>
+      </div>
+      <div class="led-dash">–</div>
+      <div class="side right" id="scoreRight">
+        <div class="who">
+          <span class="dot"></span>
+          <span class="name">青方</span>
+          <span class="you" hidden>你</span>
+          <span class="serve" hidden>发球</span>
+        </div>
+        <div class="pts">0</div>
+        <div class="games">局 0</div>
+      </div>
+      <div class="mid">
+        <span id="gameLabel">第 1 局</span>
+        <span class="mid-sep">·</span>
+        <span class="rule">三局两胜 · 21 分</span>
+      </div>
+    </div>
+
+    <div id="centerMsg" hidden></div>
+    <div id="serveInfo"></div>
+    <div id="hint">A / D 移动　空格 跳跃　J 挑球　K 扣杀</div>
+  </main>
+
+  <div id="helpOverlay" class="help-overlay" hidden>
+    <div class="help-panel" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <button id="helpClose" class="help-close" type="button" aria-label="关闭">×</button>
+      <div class="help-head">
+        <span class="help-kicker">BADMINTON</span>
+        <h2 id="helpTitle">操作说明与规则</h2>
+        <p>三局两胜 · 21 分制 · 每球得分</p>
+      </div>
+      <div class="help-cols">
+        <section class="help-sec">
+          <h3>操作</h3>
+          <ul class="key-list">
+            <li><span class="keys"><kbd>A</kbd><kbd>D</kbd></span><span>左右移动</span></li>
+            <li><span class="keys"><kbd class="wide">空格</kbd></span><span>跳跃</span></li>
+            <li><span class="keys"><kbd>J</kbd></span><span>挑高球 · 发球</span></li>
+            <li><span class="keys"><kbd>K</kbd></span><span>扣杀</span></li>
+            <li><span class="keys"><kbd>R</kbd></span><span>重开比赛</span></li>
+          </ul>
+        </section>
+        <section class="help-sec">
+          <h3>规则</h3>
+          <ol class="rule-list">
+            <li>三局两胜，每局 21 分；20 平后需领先 2 分，30 分封顶。</li>
+            <li>每球得分，得分方获得下一球发球权。</li>
+            <li>发球只能使用高远球（J），球需落在对方对应发球区内。</li>
+            <li>球撞到场地左右两侧墙面会反弹，不结束回合；球落地才判分。</li>
+            <li>球落在对方半场得分；落在自己半场、发球失误或出界则丢分。</li>
+          </ol>
+        </section>
+      </div>
+      <p class="help-foot">高远球到位后起跳，按 K 可以在高点完成扣杀。</p>
+    </div>
+  </div>
+</div>
+<script type="module" src="game.js?v=guestfix3"></script>
+<script src="/ddz3d/invite.js?v=20261127-4"></script>
+</body>
+</html>
