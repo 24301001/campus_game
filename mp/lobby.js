@@ -848,10 +848,37 @@
     }
   }
   function closeChatList(){$('mpChatList').hidden=true}
-  function renderBoard(){const list=$('mpBoardList');list.replaceChildren();if(!boardItems.length){list.innerHTML='<div class="mp-empty">还没有留言，说第一句吧。</div>';return}
-    for(const a of [...boardItems].reverse()){const item=document.createElement('div');item.className='mp-post';const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;body.append(meta,content);item.append(av,body);list.append(item)}
-    list.scrollTop=0;
+  function renderBoard(){
+    const list=$('mpBoardList');
+    const ordered=[...new Map(boardItems.map(a=>[String(a.id),a])).values()].sort((a,b)=>Number(a.id)-Number(b.id));
+    const wanted=new Set(ordered.map(a=>String(a.id)));
+    const oldTop=list.scrollTop, first=list.dataset.rendered!=='1';
+    const atBottom=list.scrollHeight-list.clientHeight-oldTop<=32;
+    const top=list.getBoundingClientRect().top;
+    const anchor=[...list.children].find(el=>wanted.has(el.dataset.messageId)&&el.getBoundingClientRect().bottom>top);
+    const anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
+    const existing=new Map([...list.children].map(el=>[el.dataset.messageId,el]));
+    list.style.overflowAnchor='none';
+    for(const el of [...list.children])if(!wanted.has(el.dataset.messageId))el.remove();
+    let cursor=list.firstElementChild;
+    for(const a of ordered){
+      const id=String(a.id), item=existing.get(id)||document.createElement('div');
+      item.className='mp-post';item.dataset.messageId=id;
+      const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');
+      body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;
+      body.append(meta,content);item.replaceChildren(av,body);
+      if(item!==cursor)list.insertBefore(item,cursor);
+      cursor=item.nextElementSibling;
+    }
+    if(!ordered.length){const empty=document.createElement('div');empty.className='mp-empty';empty.textContent='还没有留言，说第一句吧。';list.append(empty);}
+    list.dataset.rendered='1';
+    if(first||atBottom)list.scrollTop=list.scrollHeight;
+    else {
+      const retained=[...list.children].find(el=>el.dataset.messageId===anchorId);
+      list.scrollTop=retained?oldTop+retained.getBoundingClientRect().top-top-anchorOffset:oldTop;
+    }
   }
+
   function openBoard(){closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();
     const sent=MP.connected&&socketSend({type:'announce.list',limit:50});
     $('mpBoardError').textContent=sent?'':'连接已断开，恢复网络后请重新打开留言板';
