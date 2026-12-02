@@ -224,6 +224,7 @@ with lock:
     CREATE TABLE IF NOT EXISTS mp_token(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS mp_player(user_id INTEGER PRIMARY KEY, look_json TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', college TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', last_scene TEXT NOT NULL DEFAULT 'out', last_x REAL NOT NULL DEFAULT 0, last_y REAL NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS mp_presence(user_id INTEGER PRIMARY KEY, last_seen REAL NOT NULL, last_scene TEXT NOT NULL DEFAULT 'out');
+    CREATE TABLE IF NOT EXISTS mp_friend_request(sender INTEGER NOT NULL, receiver INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, PRIMARY KEY(sender, receiver));
     CREATE TABLE IF NOT EXISTS mp_session(id INTEGER PRIMARY KEY, user_a INTEGER NOT NULL, user_b INTEGER NOT NULL, created_at REAL NOT NULL, UNIQUE(user_a,user_b));
     CREATE TABLE IF NOT EXISTS mp_message(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, content TEXT NOT NULL, created_at REAL NOT NULL, read_at REAL, client_msg_id TEXT, UNIQUE(from_user,client_msg_id));
     CREATE INDEX IF NOT EXISTS idx_mp_message_session ON mp_message(session_id,id);
@@ -2369,7 +2370,31 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         try:
-            if path == "/api/mp/look/from-photo":
+            if path == "/api/mp/friends/action":
+                u, data = self.auth(), self.body()
+                me = int(u["id"])
+                try:
+                    other = int(data.get("userId", 0))
+                except (TypeError, ValueError):
+                    raise ValueError("玩家 ID 无效")
+                action = data.get("action")
+                if other <= 0 or other == me or not row("SELECT id FROM mp_user WHERE id=?", (other,)):
+                    raise ValueError("玩家不存在或不能添加自己")
+                with lock:
+                    if action == "request":
+                        if db.execute("SELECT 1 FROM mp_friend_request WHERE sender=? AND receiver=? AND status='accepted'", (me, other)).fetchone() or db.execute("SELECT 1 FROM mp_friend_request WHERE sender=? AND receiver=? AND status='accepted'", (other, me)).fetchone():
+                            raise ValueError("已经是好友")
+                        db.execute("INSERT OR IGNORE INTO mp_friend_request(sender,receiver,status,created_at) VALUES(?,?,'pending',?)", (me,other,time.time()))
+                    elif action == "accept":
+                        result=db.execute("UPDATE mp_friend_request SET status='accepted' WHERE sender=? AND receiver=? AND status='pending'", (other,me))
+                        if not result.rowcount: raise ValueError("好友申请不存在")
+                        db.execute("DELETE FROM mp_friend_request WHERE sender=? AND receiver=? AND status='pending'", (me,other))
+                    elif action == "remove":
+                        db.execute("DELETE FROM mp_friend_request WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?)", (me,other,other,me))
+                    else:
+                        raise ValueError("操作无效")
+                return self.send_json(200,{"ok":True})
+            elif path == "/api/mp/look/from-photo":
                 return self.send_json(410, {"error": "形象照片只在浏览器处理"})
             if path == "/api/mp/password/check":
                 # 前端边打字边问：够不够长、有没有踩常见密码、有没有在泄露库里。
@@ -3180,6 +3205,16 @@ class Handler(BaseHTTPRequestHandler):
                 u = self.auth()
                 if path.startswith("/api/mp/admin/"):
                     return self.admin_get(path, u)
+                if path == "/api/mp/friends":
+                    me=int(u["id"])
+                    entries=rows("SELECT sender,receiver,status FROM mp_friend_request WHERE sender=? OR receiver=? ORDER BY created_at DESC", (me,me))
+                    result=[]
+                    for item in entries:
+                        peer=item["receiver"] if item["sender"]==me else item["sender"]
+                        profile=public_profile(peer,me)
+                        if profile:
+                            result.append({"id":peer,"nickname":profile["nickname"],"status":"friend" if item["status"]=="accepted" else ("sent" if item["sender"]==me else "received")})
+                    return self.send_json(200,{"items":result})
                 if path == "/api/mp/profile/me":
                     return self.send_json(200, public_profile(u["id"], u["id"]))
                 if path == "/api/mp/task/me":
