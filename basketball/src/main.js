@@ -886,6 +886,7 @@ function openRooms() {
 
 /* ── 输入 ── */
 const keys = {};
+const inputSources = new Map();
 function moveValue() {
   return ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0);
 }
@@ -895,19 +896,26 @@ function guestKey(e) {
   else if (e.code === 'KeyJ') sendIn({ shoot: 'down' });
   else if (e.code === 'KeyK') sendIn({ steal: 1 });
 }
-addEventListener('keydown', (e) => {
+function pressGameKey(e, source = 'keyboard') {
   if (['KeyA', 'KeyD', 'KeyW', 'KeyJ', 'KeyK', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
-  keys[e.code] = true;
   if (S.mode !== 'play') return;
+  const sources = inputSources.get(e.code) || new Set();
+  const wasDown = sources.size > 0;
+  sources.add(source); inputSources.set(e.code, sources);
+  keys[e.code] = true;
+  if (wasDown) return;
   if (e.code === 'KeyH') { toggleHelp(); return; }
   if (S.paused || S.dunk) return;
   if (netMode === 'guest') { guestKey(e); return; }
   if (e.code === 'KeyW' || e.code === 'ArrowUp' || e.code === 'Space') jump(P);
   if (e.code === 'KeyJ') startCharge('p');
   if (e.code === 'KeyK') trySteal('p');
-});
-addEventListener('keyup', (e) => {
+}
+function releaseGameKey(e, source = 'keyboard') {
+  const sources = inputSources.get(e.code);
+  if (sources) { sources.delete(source); if (sources.size) return; }
+  inputSources.delete(e.code);
   keys[e.code] = false;
   if (netMode === 'guest') {
     if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(e.code)) sendIn({ move: moveValue() });
@@ -915,8 +923,11 @@ addEventListener('keyup', (e) => {
     return;
   }
   if (e.code === 'KeyJ') releaseShot('p');
-});
+}
+addEventListener('keydown', e => pressGameKey(e));
+addEventListener('keyup', e => releaseGameKey(e));
 addEventListener('blur', () => {
+  inputSources.clear();
   for (const k in keys) keys[k] = false;
   if (netMode === 'guest') { sendIn({ move: 0 }); sendIn({ shoot: 'up' }); }
   else releaseShot('p');
@@ -1355,3 +1366,65 @@ window.__bball = {
   get netMode() { return netMode; }, get mySlot() { return mySlot; }, get inSent() { return inSent; }, get inGot() { return inGot; }, get guestMove() { return guestMove; },
   get peers() { return peers; }, get net() { return net; }, get snapSent() { return snapSent; }, get snapGot() { return snapGot; },
 };
+
+/* Touch buttons share the keyboard input path, including guest network input. */
+function installTouchControls(buttons, press, release, enabled, hint) {
+  const media = matchMedia('(any-pointer: coarse), (max-width: 900px)');
+  const bar = document.createElement('nav');
+  bar.className = 'campus-touch-controls';
+  bar.setAttribute('aria-label', '触屏游戏操作');
+  bar.hidden = true;
+  const note = document.createElement('div');
+  note.className = 'touch-note'; note.textContent = hint;
+  bar.append(note);
+  const pointers = new Map(), held = new Map();
+  function releasePointer(id) {
+    const entry = pointers.get(id);
+    if (!entry) return;
+    pointers.delete(id);
+    const count = (held.get(entry.code) || 1) - 1;
+    if (count) held.set(entry.code, count);
+    else { held.delete(entry.code); entry.button.classList.remove('pressed'); release(entry.code); }
+  }
+  function clear() { for (const id of [...pointers.keys()]) releasePointer(id); }
+  for (const group of buttons) {
+    const row = document.createElement('div'); row.className = 'touch-group';
+    for (const [code, label] of group) {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = label;
+      button.setAttribute('aria-label', label); button.dataset.code = code;
+      button.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || !enabled() || pointers.has(e.pointerId)) return;
+        e.preventDefault(); button.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { code, button });
+        const count = held.get(code) || 0;
+        held.set(code, count + 1); button.classList.add('pressed');
+        if (!count) press(code);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        button.addEventListener(type, e => { e.preventDefault(); releasePointer(e.pointerId); });
+      }
+      row.append(button);
+    }
+    bar.append(row);
+  }
+  document.body.append(bar);
+  function sync() {
+    const visible = media.matches && enabled() && !document.hidden;
+    if (!visible) clear();
+    bar.hidden = !visible;
+  }
+  window.addEventListener('blur', clear);
+  document.addEventListener('visibilitychange', sync);
+  media.addEventListener('change', sync);
+  setInterval(sync, 120);
+  sync();
+}
+
+installTouchControls(
+  [[['KeyA', '向左'], ['KeyD', '向右']], [['KeyW', '跳跃'], ['KeyJ', '投篮'], ['KeyK', '抢断']]],
+  code => pressGameKey({code, repeat:false, preventDefault(){}}, 'touch'),
+  code => releaseGameKey({code}, 'touch'),
+  () => S.mode === 'play' && !S.paused,
+  '按住投篮蓄力，松开出手 · 可同时移动和跳跃'
+);
