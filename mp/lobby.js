@@ -795,8 +795,15 @@
       return {id,last,at:last?new Date(last.at).getTime():0};
     }).sort((a,b)=>b.at-a.at);
     if(!rows.length){
-      const p=document.createElement('p');p.className='mp-chat-empty';
-      p.textContent='还没有聊天对象。在地图上点同学的头像，选「发起对话」。';body.append(p);return;
+      /* [缺陷04] 空列表不再只给一行灰字：图标 + 标题 + 做法 + 一键回到地图。
+         面板盖住了地图，原提示"在地图上点头像"必须先关掉面板，这里直接把出口给出来。 */
+      const box=document.createElement('div');box.className='mp-chat-empty';
+      const icon=document.createElement('div');icon.className='mp-chat-empty-icon';icon.textContent='💬';
+      const title=document.createElement('b');title.textContent='还没有聊天';
+      const tip=document.createElement('p');tip.textContent='在地图上点同学的头像，再选「发起对话」，就能开始私聊。';
+      const go=document.createElement('button');go.type='button';go.className='mp-primary';go.textContent='去地图上找同学';
+      go.onclick=closeChatList;
+      box.append(icon,title,tip,go);body.append(box);return;
     }
     /* 聊天对象可能不在本地 profiles 里：逐个拉 /profile/{id}，拿真实的 look 和昵称再重画 */
     const missing=[...new Set(rows.map(r=>Number(r.id)))].filter(id=>{
