@@ -1289,7 +1289,7 @@
      口径：一人一角色每天一个额度；被停用的人连门都进不来（大厅在转发前就退了）。 */
   var NPC = { loaded: false, data: null, banUser: null, day: "" };
 
-  var NPC_VERDICT = { ok: "正常", soft: "可疑放行", block: "被拦下", quota: "超额度", banned: "已停用", rate: "太快" };
+  var NPC_VERDICT = { ok: "正常", soft: "可疑放行", block: "被拦下", quota: "超额度", banned: "已停用", rate: "太快", err: "上游失败" };
 
   function npcWhen(iso) {
     if (!iso) return "—";
