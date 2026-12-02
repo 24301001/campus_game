@@ -822,12 +822,30 @@
       body.append(item);
     }
   }
-  function openChatList(){
+  async function openChatList(){
     if(!me)return;
+    const accountId=Number(me.id), accountToken=token;
     closeTopPanels('mpChatList');
     renderChatList();
     $('mpChatList').hidden=false;
     for(const k in keys)keys[k]=0;
+    const body=$('mpChatListBody');
+    const notice=document.createElement('p');notice.className='mp-muted';
+    notice.textContent='正在同步聊天记录…';body.prepend(notice);
+    try{
+      const data=await api('/history/me',{timeout:12000});
+      if(!me||Number(me.id)!==accountId||token!==accountToken)return;
+      for(const c of (Array.isArray(data.conversations)?data.conversations:[])){
+        const peer=Number(c.peer), last=Array.isArray(c.items)?c.items[0]:null;
+        if(!Number.isSafeInteger(peer)||peer<=0||peer===accountId||!last||!Number.isSafeInteger(Number(last.id)))continue;
+        const m={msgId:Number(last.id),from:last.mine?accountId:peer,to:last.mine?peer:accountId,content:last.content,at:last.at};
+        chatCache.set(peer,mergeMessages(chatCache.get(peer)||[],[m]));chatSave(peer);
+      }
+      if(!$('mpChatList').hidden)renderChatList();
+    }catch(e){
+      if(!me||Number(me.id)!==accountId||token!==accountToken)return;
+      if(!$('mpChatList').hidden){renderChatList();const tip=document.createElement('p');tip.className='mp-muted';tip.textContent='聊天记录同步失败，请关闭后重试。';$('mpChatListBody').prepend(tip)}
+    }
   }
   function closeChatList(){$('mpChatList').hidden=true}
   function renderBoard(){const list=$('mpBoardList');list.replaceChildren();if(!boardItems.length){list.innerHTML='<div class="mp-empty">还没有留言，说第一句吧。</div>';return}
