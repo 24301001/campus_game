@@ -1180,6 +1180,12 @@
     }
     $('mpPortal').hidden=false;
   }
+  window.addEventListener('message',e=>{
+    const frame=document.getElementById('ctrF');
+    if(e.origin!==location.origin||!frame||e.source!==frame.contentWindow)return;
+    const path=new URL(frame.src,location.href).pathname;
+    if(((path==='/guandan/'&&e.data?.px==='guandan-exit')||(path==='/ddz3d/uno3d/'&&e.data?.px==='uno-exit'))&&typeof ctrClosePlatform==='function')ctrClosePlatform();
+  });
   // 地图自身也有邀请按钮；打开牌局抽屉时隐藏地图上的按钮，避免盖在游戏上。
   const portalInviteStyle=document.createElement('style');
   portalInviteStyle.textContent='body:has(#ctrP:not([hidden]) #ctrF[src^="/ddz3d/uno3d/"]) > #campusInviteToggle,body:has(#ctrP:not([hidden]) #ctrF[src^="/guandan/"]) > #campusInviteToggle{display:none!important}';
@@ -1191,16 +1197,10 @@
       window.location.href='/track/?v=exit4'+(nm?'&name='+encodeURIComponent(nm):'');
       return;
     }
-    if(s.mobileGame==='guandan3d'){
+    if(s.mobileGame==='guandan3d'||s.mobileGame==='uno3d'){
+      if(!window.CampusMobile?.openGame){status('游戏暂时无法打开，请刷新后重试');return}
       closeTopPanels();
-      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('guandan3d');
-      else location.href='/guandan/';
-      return;
-    }
-    if(s.mobileGame==='uno3d'){
-      closeTopPanels();
-      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('uno3d');
-      else location.href='/ddz3d/uno3d/';
+      window.CampusMobile.openGame(s.mobileGame);
       return;
     }
     if(s.mobileGame&&window.innerWidth<=700&&window.innerHeight>window.innerWidth
