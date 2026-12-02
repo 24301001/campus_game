@@ -3392,8 +3392,9 @@ let crosshairAim = false;
 const bannerEl = document.getElementById('banner');
 let bannerT = 0;
 
-function showBanner(txt, sec = 3) {
+function showBanner(txt, sec = 3, gunResult = false) {
   if (!bannerEl) return;
+  bannerEl.classList.toggle('gun-result', gunResult);
   bannerEl.textContent = txt;
   bannerEl.classList.add('show');
   bannerT = sec;
@@ -5223,7 +5224,10 @@ function hideFrame(dt) {
   if (!iAmHider() && hs.gunLocked && !sawGunLock) {
     sawGunLock = 1;
     const nm = (WEAPONS[hs.gun] || {}).name || '';
-    showBanner(hs.gunRandom ? `没选枪 · 随机发你一把 ${nm}` : `枪已锁定：${nm}`, 2.4);
+    if (hs.gunRandom) {
+      const capacity = WEAPONS[hs.gun]?.magSize;
+      showBanner(`未选择武器 · 已随机装备 ${nm}${capacity ? ` · 弹匣 ${capacity} 发` : ''}`, 6, true);
+    } else showBanner(`枪已锁定：${nm}`, 2.4);
   }
   if (netIsHost()) {
     hideTick(dt);
