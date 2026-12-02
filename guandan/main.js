@@ -377,6 +377,10 @@ function updateHUD() {
   $('hint').textContent = hint;
 }
 function applyView(deal = false) {
+  const playing = m.phase === 'play';
+  document.documentElement.classList.toggle('guandan-playing', playing);
+  const inviteOverlay = document.getElementById('campusInviteOverlay');
+  if (playing && inviteOverlay) inviteOverlay.hidden = true;
   const ranks = (m.phase === 'over' && m.result) ? m.result.ranks
     : m.finish.map((s, i) => ({ seat: s, rank: i + 1, team: teamOf(s) }));
   const counts = m.hands.map((h) => h.length);
@@ -464,6 +468,7 @@ function hideCover() {
   $('btnQuit').hidden = false;
 }
 function showCover() {
+  document.documentElement.classList.remove('guandan-playing');
   $('cover').inert = false;
   $('cover').classList.add('on');
   $('btnQuit').hidden = true;
