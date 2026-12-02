@@ -13,14 +13,14 @@
   #mobilePlayers .seat.turn{background:rgba(72,116,203,.8);color:#fff}
   #btnQuit{top:calc(8px + env(safe-area-inset-top));right:8px;min-width:72px;min-height:44px;padding:8px 10px;font-size:13px}
   #hint{display:none}
-  #acts{width:calc(100vw - 16px);gap:6px;justify-content:center}
+  #acts{bottom:calc(198px + env(safe-area-inset-bottom));z-index:2;width:calc(100vw - 16px);gap:6px;justify-content:center}
   #acts .act{flex:1 1 0;min-width:0;min-height:46px;padding:9px 5px;font-size:14px;white-space:nowrap}
   #toast{bottom:calc(256px + env(safe-area-inset-bottom));width:max-content;max-width:calc(100vw - 24px);padding:7px 10px;font-size:13px;text-align:center}
   #result{top:22%;width:max-content;max-width:calc(100vw - 24px);padding:12px 16px;font-size:14px}
   #colorPick{bottom:calc(262px + env(safe-area-inset-bottom));padding:9px;gap:9px}
   #colorPick .cbtn{width:48px;height:48px}
 
-  #mobileHand{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));height:174px;display:block;padding:7px 8px 8px;border:1px solid #65788d;border-radius:10px;background:rgba(17,23,32,.96);pointer-events:auto}
+  #mobileHand{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;height:174px;display:block;padding:7px 8px 8px;border:1px solid #65788d;border-radius:10px;background:rgba(17,23,32,.96);pointer-events:auto}
   #mobileHandHead{display:flex;align-items:center;justify-content:space-between;gap:8px;height:21px;margin-bottom:5px;font-size:12px;color:#edf2f7}
   #mobileHandStatus{font-size:11px;color:#ced9e6;text-align:right}
   #mobileHandCards{display:grid;grid-template-rows:repeat(2,66px);grid-auto-flow:column;gap:4px;width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x;overscroll-behavior-x:contain}
@@ -47,4 +47,12 @@
 
 @media (prefers-reduced-motion:reduce){
   #mobileHandCards .mobile-card,#cover,#toast,#result,#acts .act{transition:none!important}
+}
+
+@media(max-width:700px) and (max-height:500px){
+  #mobileHand{height:104px}
+  #mobileHandCards{grid-template-rows:66px}
+  #acts{bottom:calc(116px + env(safe-area-inset-bottom))}
+  #toast{bottom:calc(170px + env(safe-area-inset-bottom))}
+  #colorPick{bottom:calc(176px + env(safe-area-inset-bottom))}
 }
