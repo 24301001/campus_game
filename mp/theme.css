@@ -46,10 +46,12 @@
 #mpRoot #mpTaskToggle:hover{border-color:var(--mp-gold);color:#ffe397}
 /* 传送门接在「每日任务」下面（任务 top:276、高约 34 ⇒ 316 正好接住，同一套排法）。 */
 #mpRoot #mpPortalToggle{position:absolute;left:14px;top:316px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
-#mpRoot #mpChatToggle{position:absolute;left:14px;top:356px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
+#mpRoot #mpPortalToggle:hover{border-color:var(--mp-gold);color:#ffe397}
+/* 缺陷04：私信入口原来和其他左列按钮同款，改成实心金色按钮，一眼能认出来。 */
+#mpRoot #mpChatToggle{position:absolute;left:14px;top:356px;padding:7px 11px;border:1px solid #c89d36;border-radius:4px;background:var(--mp-gold);color:#1b2028;font-weight:700;pointer-events:auto}
+#mpRoot #mpChatToggle:hover{background:#ffe397;border-color:var(--mp-gold)}
 #mpRoot #mpWeatherToggle{position:absolute;left:14px;top:396px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
 #mpRoot #mpWeatherToggle:hover{border-color:var(--mp-gold);color:#ffe397}
-#mpRoot #mpPortalToggle:hover,#mpRoot #mpChatToggle:hover{border-color:var(--mp-gold);color:#ffe397}
 #mpRoot #mpChatUnread{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center;padding:0 3px}
 /* 单机那两个按钮挪到左下角：它们和"个人主页/玩家精灵"是同一时刻可见的
    （单机访客也是登录态），原来三条 top 全挤在左上同一列里互相压着。 */
@@ -365,6 +367,11 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpMenu button{width:100%;border:0;background:transparent;color:var(--mp-ink);padding:7px 9px;text-align:left}
 #mpRoot #mpMenu button:hover{background:#354052}
 #mpRoot .mp-empty{padding:20px 14px;color:var(--mp-muted);text-align:center}
+/* 缺陷04：空聊天列表不再只有一行灰字，给出图标、标题、做法和回到地图的按钮。 */
+#mpRoot .mp-chat-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:34px 20px;text-align:center}
+#mpRoot .mp-chat-empty-icon{font-size:38px;line-height:1;margin-bottom:4px}
+#mpRoot .mp-chat-empty b{font-size:15px;color:var(--mp-ink)}
+#mpRoot .mp-chat-empty p{margin:2px 0 14px;font-size:12.5px;line-height:1.7;color:var(--mp-muted)}
 #huduser{display:none}
 @media(max-width:650px){#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpChat,#mpRoot #mpChatList{right:8px;width:min(350px,calc(100vw - 16px))}#mpRoot #mpSelf{top:12px;left:8px}#mpRoot #mpSprite{top:82px;left:8px}#mpRoot #mpSummonGuard{top:172px;left:8px}#mpRoot #mpTaskToggle{top:212px;left:8px}#mpRoot #mpPortalToggle{top:252px;left:8px}#mpRoot #mpChatToggle{top:292px;left:8px}#mpRoot #mpWeatherToggle{top:332px;left:8px}#mpRoot #mpTopBtns{right:8px;top:12px}#mpRoot #mpSoloCanteen{bottom:58px;left:8px}#mpRoot #mpSoloExit{bottom:14px;left:8px}#mpRoot #mpGuard{right:8px;bottom:8px;max-height:calc(100vh - 24px)}#mpRoot #mpGuardLog{min-height:150px}
   /* 窄屏右上角要挤下三颗按钮，而左边个人中心那块也占着 12px 那一行：
@@ -387,6 +394,10 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpChat #mpChatAvatar .mp-avatar{width:39px;height:39px}
 #mpRoot .mp-chat-history{flex:none;background:transparent;border:0;color:#326f5a;font-size:12px;font-weight:700;padding:6px 4px}
 #mpRoot .mp-chat-history:hover{text-decoration:underline}
+/* 缺陷01（2026-12-02）：右上角原来只是一枚无文字的灰色小 ×，玩家找不到「收起」；
+   换成带文字的实体按钮，与左侧三个文字操作用同一套视觉语言。 */
+#mpRoot .mp-chat-close{flex:none;border:1px solid #d8e2dd;background:#fff;color:#40514b;font-size:12px;font-weight:700;padding:7px 12px;border-radius:7px}
+#mpRoot .mp-chat-close:hover{border-color:#58a985;color:#17694a;background:#eef6f1}
 #mpRoot #mpChatLog{background:#fff;padding:16px 15px;scrollbar-color:#cad6d1 transparent}
 #mpRoot #mpChatLog .mp-empty{color:#63756d;padding:36px 12px}
 #mpRoot .mp-chat-separator{text-align:center;color:#6d7d78;font-size:11px;margin:11px 0 19px;font-variant-numeric:tabular-nums}
@@ -716,3 +727,5 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
 #mpRoot #mpForumDetailBody > .mp-forum-comment-form textarea {
   min-width: 0;
 }
+/* 缺陷04（手机）：私信入口常驻在左列（传送门下方），不必展开折叠菜单。 */
+@media(max-width:650px){#mpRoot #mpChatToggle{left:8px;top:292px}}
