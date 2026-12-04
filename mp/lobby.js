@@ -237,12 +237,14 @@
   }
   function saveToken(v){token=v;try{v?localStorage.setItem(tokenKey,v):localStorage.removeItem(tokenKey)}catch{}}
   function clientId(){if(crypto?.randomUUID)return crypto.randomUUID();const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return [...bytes].map(x=>x.toString(16).padStart(2,'0')).join('')}
-  /* BUG-26：访客凭据仅留在当前页面内存。刷新后无法恢复原身份。 */
   async function soloSignIn(){
+    if(!cap.ticket)throw Error('请先完成拖动验证，再点击暂时单机游览');
     const guest={nickname:'游客'+clientId().slice(0,8),password:clientId()+clientId()};
-    await api('/register',{method:'POST',body:JSON.stringify(guest)});
+    try{await api('/register',{method:'POST',body:JSON.stringify({...guest,captchaTicket:cap.ticket})})}
+    finally{cap.ticket='';capLoad()}
     const result=await api('/login',{method:'POST',body:JSON.stringify(guest)});
     token=result.token;me=result.user;look=me.look;soloMode=true;
+    try{sessionStorage.setItem('mpGuest',result.token)}catch{}
     try{localStorage.setItem('mpNickname',guest.nickname)}catch{}
     return result;
   }
@@ -487,7 +489,7 @@
     }catch(err){
       $('mpCapTrack').classList.add('bad');
       capState(err.message||'没对准，再试一次','bad');
-      setTimeout(()=>{if(!$('mpAuthShade').hidden&&authMode==='register')capLoad()},900);
+      setTimeout(()=>{if(!$('mpAuthShade').hidden&&!$('mpCapBox').hidden)capLoad()},900);
     }finally{cap.busy=false}
   }
   function capBind(){
@@ -799,7 +801,8 @@
     });
     for(const id of missing.slice(0,20)){
       chatListLoading.add(id);
-      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{});
+      ensureProfile(id).then(()=>{if(!$('mpChatList').hidden)renderChatList()}).catch(()=>{})
+        .finally(()=>chatListLoading.delete(id));
     }
     for(const row of rows){
       const p=chatProfile(row.id);
@@ -818,18 +821,63 @@
       body.append(item);
     }
   }
-  function openChatList(){
+  async function openChatList(){
     if(!me)return;
+    const accountId=Number(me.id), accountToken=token;
     closeTopPanels('mpChatList');
     renderChatList();
     $('mpChatList').hidden=false;
     for(const k in keys)keys[k]=0;
+    const body=$('mpChatListBody');
+    const notice=document.createElement('p');notice.className='mp-muted';
+    notice.textContent='正在同步聊天记录…';body.prepend(notice);
+    try{
+      const data=await api('/history/me',{timeout:12000});
+      if(!me||Number(me.id)!==accountId||token!==accountToken)return;
+      for(const c of (Array.isArray(data.conversations)?data.conversations:[])){
+        const peer=Number(c.peer), last=Array.isArray(c.items)?c.items[0]:null;
+        if(!Number.isSafeInteger(peer)||peer<=0||peer===accountId||!last||!Number.isSafeInteger(Number(last.id)))continue;
+        const m={msgId:Number(last.id),from:last.mine?accountId:peer,to:last.mine?peer:accountId,content:last.content,at:last.at};
+        chatCache.set(peer,mergeMessages(chatCache.get(peer)||[],[m]));chatSave(peer);
+      }
+      if(!$('mpChatList').hidden)renderChatList();
+    }catch(e){
+      if(!me||Number(me.id)!==accountId||token!==accountToken)return;
+      if(!$('mpChatList').hidden){renderChatList();const tip=document.createElement('p');tip.className='mp-muted';tip.textContent='聊天记录同步失败，请关闭后重试。';$('mpChatListBody').prepend(tip)}
+    }
   }
   function closeChatList(){$('mpChatList').hidden=true}
-  function renderBoard(){const list=$('mpBoardList');list.replaceChildren();if(!boardItems.length){list.innerHTML='<div class="mp-empty">还没有留言，说第一句吧。</div>';return}
-    for(const a of [...boardItems].reverse()){const item=document.createElement('div');item.className='mp-post';const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;body.append(meta,content);item.append(av,body);list.append(item)}
-    list.scrollTop=0;
+  function renderBoard(){
+    const list=$('mpBoardList');
+    const ordered=[...new Map(boardItems.map(a=>[String(a.id),a])).values()].sort((a,b)=>Number(a.id)-Number(b.id));
+    const wanted=new Set(ordered.map(a=>String(a.id)));
+    const oldTop=list.scrollTop, first=list.dataset.rendered!=='1';
+    const atBottom=list.scrollHeight-list.clientHeight-oldTop<=32;
+    const top=list.getBoundingClientRect().top;
+    const anchor=[...list.children].find(el=>wanted.has(el.dataset.messageId)&&el.getBoundingClientRect().bottom>top);
+    const anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-top:0;
+    const existing=new Map([...list.children].map(el=>[el.dataset.messageId,el]));
+    list.style.overflowAnchor='none';
+    for(const el of [...list.children])if(!wanted.has(el.dataset.messageId))el.remove();
+    let cursor=list.firstElementChild;
+    for(const a of ordered){
+      const id=String(a.id), item=existing.get(id)||document.createElement('div');
+      item.className='mp-post';item.dataset.messageId=id;
+      const av=avatarEl(a.look,a.userId,a.online!==false),body=document.createElement('div'),meta=document.createElement('div'),content=document.createElement('div');
+      body.className='mp-post-body';meta.className='mp-post-meta';meta.textContent=a.nickname+' · '+timeText(a.at);content.textContent=a.content;
+      body.append(meta,content);item.replaceChildren(av,body);
+      if(item!==cursor)list.insertBefore(item,cursor);
+      cursor=item.nextElementSibling;
+    }
+    if(!ordered.length){const empty=document.createElement('div');empty.className='mp-empty';empty.textContent='还没有留言，说第一句吧。';list.append(empty);}
+    list.dataset.rendered='1';
+    if(first||atBottom)list.scrollTop=list.scrollHeight;
+    else {
+      const retained=[...list.children].find(el=>el.dataset.messageId===anchorId);
+      list.scrollTop=retained?oldTop+retained.getBoundingClientRect().top-top-anchorOffset:oldTop;
+    }
   }
+
   function openBoard(){if(!MP.connected)return;closeTopPanels('mpBoard');$('mpBoard').hidden=false;unread=0;updateUnread();socketSend({type:'announce.list',limit:50});$('mpBoardInput').focus()}
 
   /* --- 🗣 校园论坛 ---------------------------------------------------------
@@ -844,7 +892,9 @@
     btn.onclick=e=>{e.stopPropagation();showProfile(id)};
     return btn;
   }
+  let forumDetailSeq=0;
   function forumSetView(view){
+    forumDetailSeq++;
     $('mpForumListView').hidden=view!=='list';
     $('mpForumCompose').hidden=view!=='compose';
     $('mpForumDetail').hidden=view!=='detail';
@@ -945,16 +995,22 @@
   }
   async function loadForumDetail(id){
     if(!token)return;
+    const seq=++forumDetailSeq, requestToken=token;
+    const current=()=>seq===forumDetailSeq&&requestToken===token&&
+      !$('mpForum').hidden&&!$('mpForumDetail').hidden&&Number(forumDetailId)===Number(id);
     try{
       const post=await api('/forum/posts/'+id,{timeout:12000});
-      if($('mpForumDetail').hidden||Number(forumDetailId)!==Number(id))return;
+      if(!current())return;
       renderForumDetail(post);
     }catch(e){
-      if(Number(forumDetailId)===Number(id))$('mpForumDetailError').textContent=e.message;
+      if(current())$('mpForumDetailError').textContent=e.message;
     }
   }
   function renderForumDetail(post){
-    const box=$('mpForumDetailBody');box.replaceChildren();
+    const container=$('mpForumDetailBody');
+    const scrollTop=container.scrollTop;
+    const currentForm=container.querySelector('.mp-forum-comment-form');
+    const box=document.createDocumentFragment();
     const isOwner=!!me&&Number(me.id)===Number(post.userId);
     const author=document.createElement('div');author.className='mp-forum-detail-author';
     const details=document.createElement('div');
@@ -1000,6 +1056,12 @@
       body.append(meta,text);row.append(forumAvatar(c.look,c.userId,c.online),body);list.append(row);
     }
     box.append(list);
+    if(currentForm){
+      for(const child of Array.from(container.children))if(child!==currentForm)child.remove();
+      container.insertBefore(box,currentForm);
+      container.scrollTop=scrollTop;
+      return;
+    }
     const form=document.createElement('form');form.className='mp-forum-comment-form';
     const input=document.createElement('textarea');input.className='mp-field';input.maxLength=FORUM_COMMENT_MAX;input.rows=2;input.placeholder='写留言…（Enter 发送）';
     const send=document.createElement('button');send.type='submit';send.className='mp-primary';send.textContent='发送';
@@ -1018,7 +1080,8 @@
     };
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();form.requestSubmit()}};
     box.append(form);
-    box.scrollTop=0;
+    container.replaceChildren(box);
+    container.scrollTop=0;
   }
   async function setForumCommentPin(postId,comment,button){
     if(!token||button?.disabled)return;
@@ -1140,6 +1203,19 @@
     }
     $('mpPortal').hidden=false;
   }
+  window.addEventListener('message',e=>{
+    const frame=document.getElementById('ctrF');
+    if(e.origin!==location.origin||!frame||e.source!==frame.contentWindow)return;
+    const path=new URL(frame.src,location.href).pathname;
+    if(((path==='/guandan/'&&e.data?.px==='guandan-exit')||(path==='/ddz3d/uno3d/'&&e.data?.px==='uno-exit'))&&typeof ctrClosePlatform==='function')ctrClosePlatform();
+  });
+  // 地图自身也有邀请按钮；打开牌局抽屉时隐藏地图上的按钮，避免盖在游戏上。
+  const portalInviteStyle=document.createElement('style');
+  portalInviteStyle.textContent='body:has(#ctrP:not([hidden]) #ctrF[src^="/ddz3d/"]) > #campusInviteToggle,body:has(#ctrP:not([hidden]) #ctrF[src^="/guandan/"]) > #campusInviteToggle{display:none!important}';
+  document.head.appendChild(portalInviteStyle);
+  const chatInviteStyle=document.createElement('style');
+  chatInviteStyle.textContent='body:has(#mpChat:not([hidden])) > #campusInviteToggle{display:none!important}';
+  document.head.appendChild(chatInviteStyle);
   function portalGo(s){
     if(s.game==='track'){
       closeTopPanels();
@@ -1147,16 +1223,10 @@
       window.location.href='/track/?v=exit4'+(nm?'&name='+encodeURIComponent(nm):'');
       return;
     }
-    if(s.mobileGame==='guandan3d'){
+    if(s.mobileGame==='guandan3d'||s.mobileGame==='uno3d'){
+      if(!window.CampusMobile?.openGame){status('游戏暂时无法打开，请刷新后重试');return}
       closeTopPanels();
-      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('guandan3d');
-      else location.href='/guandan/';
-      return;
-    }
-    if(s.mobileGame==='uno3d'){
-      closeTopPanels();
-      if(window.innerWidth<=700&&window.CampusMobile?.openGame)window.CampusMobile.openGame('uno3d');
-      else location.href='/ddz3d/uno3d/';
+      window.CampusMobile.openGame(s.mobileGame);
       return;
     }
     if(s.mobileGame&&window.innerWidth<=700&&window.innerHeight>window.innerWidth
@@ -1233,8 +1303,8 @@
        45 会漏掉那几个门。相邻门相距 148，56 也压不到一起去。 */
     return {gates,gateR:56,x0:zx-80,x1:zx+zw+80,y0:zy-80,y1:zy+zh+80,cx,cy,rx,ry,r,perimeter};
   })();
-  const run={inside:false,prog:-1,seen:0,lastInside:0,visited:new Set()};
-  function runReset(){run.prog=-1;run.seen=0;run.visited.clear()}
+  const run={inside:false,prog:-1,dir:0,start:-1,seen:0,lastInside:0};
+  function runReset(){run.prog=-1;run.dir=0;run.start=-1;run.seen=0}
   function runTick(now){
     if(!MP.connected||scene!=='out'){run.inside=false;runReset();runHudUpdate();return}
     const px=player.x,py=player.y;
@@ -1245,16 +1315,22 @@
     }
     run.inside=true;run.lastInside=now;
     const near=i=>{const g=RUN.gates[i];return Math.hypot(px-g.x,py-g.y)<=RUN.gateR};
-    /* 一圈 = 12 个门都踩到，不要求严格按 0→1→… 顺序：
-       原来的"只认下一个门"在跑偏/切弯时会卡住，HUD 就只剩第一个门。
-       去重集合保证同一个门踩多次不重复计数，抄近路也凑不满 12 个。 */
-    for(let i=0;i<12;i++){
-      if(!near(i)||run.visited.has(i))continue;
-      run.visited.add(i);
-      run.prog=i;
-      run.seen=run.visited.size;
-      if(run.seen>=12){completeLap();runReset();}
-      break;
+    if(run.prog<0){
+      for(let i=0;i<12;i++)if(near(i)){run.prog=i;run.start=i;run.dir=0;run.seen=0;break}
+    }else{
+      /* dir=0 表示刚上道、方向还没定：两个方向都认，第一次往哪拐就定哪边。
+         玩家多半是随手跑的，不该因为"跑反了"就白跑五圈。 */
+      const options=run.dir===0?[(run.prog+1)%12,(run.prog+11)%12]:[(run.prog+run.dir+12)%12];
+      for(const n of options){
+        if(!near(n))continue;
+        if(run.dir===0)run.dir=n===(run.prog+1)%12?1:-1;
+        run.prog=n;
+        if(n===run.start){
+          if(run.seen>=11)completeLap();     // 回到起点且中间 11 个门都过过 ⇒ 一整圈
+          run.seen=0;                        // 没跑全就重头数，别把半圈攒成整圈
+        }else if(run.seen<11)run.seen++;
+        break;
+      }
     }
     runHudUpdate();
   }
@@ -1366,7 +1442,20 @@
   }
   /* 断线时也允许打开：先用本地留底把窗口画出来，连上之后 welcome 那一段会再拉一次服务端记录。 */
   function openChat(id){if(!me||Number(id)===Number(me.id))return;chatWith=Number(id);$('mpChatList').hidden=true;chatUnread.delete(Number(id));updateChatBadge();$('mpBoard').hidden=true;$('mpNearby').hidden=true;$('mpChat').hidden=false;$('mpChatError').textContent='';const cp=profiles.get(chatWith);if(!cp||!cp.look){ensureProfile(chatWith).then(()=>{if(chatWith===Number(id))renderChat()}).catch(()=>{})}renderChat();if(MP.connected)socketSend({type:'chat.history',withUser:chatWith,limit:30});$('mpChatInput').focus();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0}
-  async function ensureProfile(id){const p=await api('/profile/'+id);profiles.set(id,p);return p}
+  async function ensureProfile(id){
+    const requestToken=token;
+    for(let attempt=0;;attempt++){
+      try{
+        const profile=await api('/profile/'+id,{timeout:8000});
+        if(requestToken!==token)throw Error('登录状态已变更');
+        profiles.set(id,profile);return profile;
+      }catch(error){
+        if(attempt||requestToken!==token||navigator.onLine===false)throw error;
+        await new Promise(resolve=>setTimeout(resolve,600));
+        if(requestToken!==token)throw error;
+      }
+    }
+  }
   /* 学院不手填：名单由服务端下发（本校真实院系），下拉里选一个；
      账号里原来手写过的旧值保留成一项，但提示重新选择，保存时服务端只认名单内的值。 */
   let collegeList=null;
@@ -1395,6 +1484,21 @@
       /* [QODER-FIX #16] 别人的主页按公开/隐藏设置显示：后端已把隐藏项清空，
          这里再按 visibility 兜一层（防止接口变化时把隐藏资料又渲染出来）。 */
       if(!mine){body.append(avatarViewer(p.look));const vis=p.visibility||{},info=document.createElement('dl');info.className='mp-public-info';for(const [key,label] of [['bio','签名'],['college','学院'],['grade','年级'],['tags','兴趣标签']]){if(vis[key]===false)continue;const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;const value=key==='tags'?(p.tags||[]):p[key];if(key==='tags'&&value.length){for(const tag of value){const chip=document.createElement('span');chip.className='mp-tag';chip.textContent=tag;dd.append(chip)}}else dd.textContent=key==='tags'?'未填写':(value||'未填写');row.append(dt,dd);info.append(row)}body.append(info);body.append(activityBlock(id));const button=document.createElement('button');button.className='mp-primary';button.textContent='💬 发起私聊';button.onclick=()=>{closeProfile();openChat(id)};body.append(button);return}
+      const startChat=document.createElement('section');startChat.className='mp-history';
+      const chatHeading=document.createElement('h3');chatHeading.textContent='发起新对话';startChat.append(chatHeading);
+      const chatForm=document.createElement('form');const chatId=document.createElement('input');chatId.className='mp-field';chatId.type='number';chatId.min='1';chatId.placeholder='输入对方玩家 ID';chatId.setAttribute('aria-label','对方玩家 ID');
+      const chatButton=document.createElement('button');chatButton.type='submit';chatButton.className='mp-primary';chatButton.textContent='打开聊天';chatForm.append(chatId,chatButton);startChat.append(chatForm);
+      const chatStatus=document.createElement('p');chatStatus.className='mp-muted';chatStatus.setAttribute('role','status');startChat.append(chatStatus);body.append(startChat);
+      chatForm.onsubmit=async event=>{event.preventDefault();const peer=Number(chatId.value),accountId=Number(me?.id),accountToken=token;if(!Number.isSafeInteger(peer)||peer<1){chatStatus.textContent='请输入有效的玩家 ID。';return}if(peer===accountId){chatStatus.textContent='请输入其他玩家的 ID。';return}chatButton.disabled=true;chatStatus.textContent='正在查找玩家…';try{const target=await api('/profile/'+peer,{timeout:8000});if(!me||Number(me.id)!==accountId||token!==accountToken||profileUser!==id||$('mpProfileShade').hidden)return;profiles.set(peer,target);closeProfile();openChat(peer)}catch(e){if(me&&Number(me.id)===accountId&&token===accountToken&&!$('mpProfileShade').hidden&&profileUser===id)chatStatus.textContent=e.message||'查找失败，请重试。'}finally{chatButton.disabled=false}};
+      const friends=document.createElement('section');friends.className='mp-history';
+      const heading=document.createElement('h3');heading.textContent='好友';friends.append(heading);
+      const row=document.createElement('div');const input=document.createElement('input');input.className='mp-field';input.type='number';input.min='1';input.placeholder='输入玩家 ID';input.setAttribute('aria-label','好友玩家 ID');
+      const add=document.createElement('button');add.type='button';add.className='mp-secondary';add.textContent='添加好友';row.append(input,add);friends.append(row);
+      const feedback=document.createElement('p');feedback.className='mp-muted';feedback.setAttribute('role','status');friends.append(feedback);
+      const list=document.createElement('div');friends.append(list);body.append(friends);
+      async function friendsAction(userId,action){try{await api('/friends/action',{method:'POST',body:JSON.stringify({userId,action}),timeout:12000});feedback.textContent=action==='request'?'好友申请已发送。':'操作成功。';await loadFriends()}catch(e){feedback.textContent=e.message||'操作失败，请重试。'}}
+      async function loadFriends(){try{const data=await api('/friends',{timeout:12000});if(profileUser!==id||$('mpProfileShade').hidden)return;list.replaceChildren();if(!data.items.length){list.textContent='暂无好友或好友申请';return}for(const item of data.items){const line=document.createElement('div');line.className='mp-profile-actions';const label=document.createElement('span');label.textContent=item.nickname+' · ID '+item.id+(item.status==='received'?' · 申请添加你':item.status==='sent'?' · 等待对方同意':'');line.append(label);const btn=document.createElement('button');btn.type='button';btn.className='mp-secondary';btn.textContent=item.status==='friend'?'发起私聊':item.status==='received'?'同意':'撤回';btn.onclick=()=>{if(item.status==='friend'){closeProfile();openChat(item.id)}else friendsAction(item.id,item.status==='received'?'accept':'remove')};line.append(btn);if(item.status!=='sent'){const remove=document.createElement('button');remove.type='button';remove.className='mp-secondary';remove.textContent=item.status==='friend'?'删除':'拒绝';remove.onclick=()=>friendsAction(item.id,'remove');line.append(remove)}list.append(line)}}catch(e){list.textContent='好友列表加载失败，请重新打开个人中心。'}}
+      add.onclick=()=>{const uid=Number(input.value);if(!Number.isSafeInteger(uid)||uid<1){feedback.textContent='请输入有效的玩家 ID。';return}friendsAction(uid,'request')};loadFriends();
       const form=document.createElement('form');form.id='mpProfileForm';form.innerHTML=`<div class="mp-form-grid"><label class="wide">签名<input name="bio" class="mp-field" maxlength="40"></label><label>学院（从学校院系名单里选）<select name="college" class="mp-field" title="只能从下拉名单里选，不接受手填"></select></label><label>年级<select name="grade" class="mp-field"><option value="">未填写</option><option>大一</option><option>大二</option><option>大三</option><option>大四</option><option>硕士</option><option>博士</option></select></label><label class="wide">兴趣标签（输入后按逗号，最多 5 个）<span id="mpTagChips" class="mp-tag-list"></span><input name="tags" class="mp-field" maxlength="6" placeholder="输入标签后按逗号（,）生成"></label></div><fieldset class="mp-privacy"><legend>别人能看到的资料</legend><label><input type="checkbox" name="showBio"> 签名</label><label><input type="checkbox" name="showCollege"> 学院</label><label><input type="checkbox" name="showGrade"> 年级</label><label><input type="checkbox" name="showTags"> 兴趣标签</label></fieldset><p class="mp-muted mp-privacy-hint">勾选 = 公开；取消勾选后，其他玩家在你的主页看不到这一项。</p><p class="mp-muted mp-privacy-hint">形象（脸型、发型、穿搭）在左上角「🧍 玩家精灵」里设置。</p><div class="mp-profile-actions"><button class="mp-primary">保存资料</button><button type="button" id="mpLogout" class="mp-secondary">退出登录</button></div><div class="mp-error" id="mpProfileError" role="alert"></div>`;
       body.append(form);form.elements.bio.value=p.bio||'';fillColleges(form.elements.college,p.college||'');form.elements.grade.value=p.grade||'';for(const field of ['Bio','College','Grade','Tags'])form.elements['show'+field].checked=p.visibility?.[field.toLowerCase()]!==false;
       const tags=[...(p.tags||[])],chips=$('mpTagChips');
@@ -1595,7 +1699,7 @@
     closeProfile();closeLookPanel();GUARD.summoned=true;GUARD.summonRepath=0;status('已呼叫老丁，他正沿路赶来',true);
   }
   /* runTick 挂在 onFrame 最前面：乐跑要按帧看位置，不能跟那个 100ms 一次的 move 上报共用节流。 */
-  const MP={connected:false,get look(){return look},duckNet(){return duckNet},meId(){return me?me.id:0},sprite:L.sprite,crouch:L.crouch,requireLogin(){connectedUI(false);showAuth('请在大厅重新登录')},async ensureNpc(kind){if(!token&&soloMode){try{await soloSignIn()}catch(e){return 'auth'}}if(!token)return 'auth';try{const t=await api('/npc/'+kind,{method:'POST',body:'{}'});if(kind==='xbg')localStorage.setItem('xbg_token',t.token);if(kind==='ld')localStorage.setItem('ld_token',t.token);if(kind==='agent'){localStorage.setItem('token',t.user.token);localStorage.setItem('user',JSON.stringify({id:t.user.userId,username:t.user.username,nickname:me.nickname,role:t.user.role}))}return 'ok'}catch(e){return /重新登录/.test(e.message)?'auth':'down'}},changeScene(next,x,y){scene=next;peers.clear();if(MP.connected)socketSend({type:'scene.change',to:next,x,y})},onFrame(now){runTick(now);if(!MP.connected||now-moveAt<100)return;moveAt=now;updateNearby();const p=myPos(),key=[scene,p.x.toFixed(1),p.y.toFixed(1),p.dir].join('|');if(key!==lastMove){socketSend({type:'move',...p});lastMove=key}},appendOutdoorPeers(list){if(!MP.connected||(scene!=='out'&&scene!=='story'))return;for(const p of [...peers.values()].sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)).slice(0,30)){const v=point(p,performance.now());if(Math.abs(v.x-cam.x)>viewW+30||Math.abs(v.y-cam.y)>viewH+30)continue;const step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;const _sp=L.sprite(p.look,p.dir,step);list.push({img:_sp,look:p.look,ax:_sp.width/2,ay:_sp.height-3,x:v.x,y:v.y,baseY:v.y,clip:Math.round(CH_H*lakeSubmerge(v.x,v.y)),ch:1})}},appendIndoorPeers(who,g){if(!MP.connected||scene==='out'||scene==='story')return;for(const p of [...peers.values()].slice(0,30)){const v=point(p,performance.now()),step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;who.push({y:v.y,f:()=>{ctrDrawChar(g,L.sprite(p.look,p.dir,step),v.x,v.y);L.drawTips(g,p.look,Math.round(v.x)-CH_AX,Math.round(v.y)-CH_AY,1)}})}},drawLabels(){
+  const MP={connected:false,get look(){return look},duckNet(){return duckNet},meId(){return me?me.id:0},sprite:L.sprite,crouch:L.crouch,requireLogin(){connectedUI(false);showAuth('请在大厅重新登录')},async ensureNpc(kind){if(!token&&soloMode){try{await soloSignIn()}catch(e){return 'auth'}}if(!token)return 'auth';try{const t=await api('/npc/'+kind,{method:'POST',body:'{}'});if(kind==='xbg')localStorage.setItem('xbg_token',t.token);if(kind==='ld')localStorage.setItem('ld_token',t.token);if(kind==='agent'){localStorage.setItem('token',t.user.token);localStorage.setItem('user',JSON.stringify({id:t.user.userId,username:t.user.username,nickname:(me && me.nickname) || localStorage.getItem('mpNickname') || t.user.nickname || t.user.username,role:t.user.role}))}return 'ok'}catch(e){return /重新登录/.test(e.message)?'auth':'down'}},changeScene(next,x,y){scene=next;peers.clear();if(MP.connected)socketSend({type:'scene.change',to:next,x,y})},onFrame(now){runTick(now);if(!MP.connected||now-moveAt<100)return;moveAt=now;updateNearby();const p=myPos(),key=[scene,p.x.toFixed(1),p.y.toFixed(1),p.dir].join('|');if(key!==lastMove){socketSend({type:'move',...p});lastMove=key}},appendOutdoorPeers(list){if(!MP.connected||(scene!=='out'&&scene!=='story'))return;for(const p of [...peers.values()].sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)).slice(0,30)){const v=point(p,performance.now());if(Math.abs(v.x-cam.x)>viewW+30||Math.abs(v.y-cam.y)>viewH+30)continue;const step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;const _sp=L.sprite(p.look,p.dir,step);list.push({img:_sp,look:p.look,ax:_sp.width/2,ay:_sp.height-3,x:v.x,y:v.y,baseY:v.y,clip:Math.round(CH_H*lakeSubmerge(v.x,v.y)),ch:1})}},appendIndoorPeers(who,g){if(!MP.connected||scene==='out'||scene==='story')return;for(const p of [...peers.values()].slice(0,30)){const v=point(p,performance.now()),step=performance.now()-p.at<500?Math.floor(performance.now()/135)%4:4;who.push({y:v.y,f:()=>{ctrDrawChar(g,L.sprite(p.look,p.dir,step),v.x,v.y);L.drawTips(g,p.look,Math.round(v.x)-CH_AX,Math.round(v.y)-CH_AY,1)}})}},drawLabels(){
     if(!me||(!MP.connected&&!offlineSolo&&!soloMode)||(scene!=='out'&&scene!=='story'))return;
     const metrics=outdoorLabelMetrics(zoom);
     if(!metrics)return;
@@ -1653,7 +1757,6 @@
     const inner=window.catFeed;
     if(typeof inner!=='function'||inner.__mpFoodGuard)return;
     const guarded=function(c){
-      if(token&&!taskState){loadTask();return 'nofood';}
       if(taskState&&taskState.foodLeft<=0)return 'nofood';
       const outer=feedDepth===0;
       feedDepth++;
@@ -1667,9 +1770,15 @@
   }
   wrapCatFeed();
   window.addEventListener('load',wrapCatFeed);
-  window.MPTask={noFood(){return !!(token&&(!taskState||taskState.foodLeft<=0))},refresh:loadTask};
+  window.MPTask={noFood(){return !!(taskState&&taskState.foodLeft<=0)},refresh:loadTask};
   bindHits(cv,false);bindHits(ctrCv,true);
   $('mpLoginTab').onclick=()=>setAuthMode('login');$('mpRegisterTab').onclick=()=>setAuthMode('register');$('mpAuthForm').onsubmit=submitAuth;$('mpSolo').onclick=async()=>{
+    if(!cap.ticket){
+      const capBox=$('mpCapBox');
+      if(capBox.hidden){capBind();capBox.hidden=false;capLoad()}
+      $('mpAuthError').textContent='请完成下方拖动验证，再点击暂时单机游览';
+      return;
+    }
     const button=$('mpSolo');button.disabled=true;$('mpAuthError').textContent='';
     try{
       await soloSignIn();
@@ -1746,17 +1855,32 @@
      onsubmit 存完资料顺手 closeProfile()，用户看到的是"标签刚加完主页自己关了"。
      所以这里只把地图的按键状态清零并放行，拦截交给下面 root 上的冒泡监听
      （冒泡阶段 root 比 window/document 晚，输入框和头像的监听都已经跑完）。 */
-  window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('mpTutorial').hidden)$('mpTutorial').hidden=true;else if(!$('mpMenu').hidden)$('mpMenu').hidden=true;else if(!$('mpProfileShade').hidden)closeProfile();else if(!$('mpLookShade').hidden)closeLookPanel();else if(!$('mpChat').hidden)closeChat();else if(!$('mpForum').hidden){if(!$('mpForumCompose').hidden||!$('mpForumDetail').hidden)forumSetView('list');else $('mpForum').hidden=true}else if(!$('mpNotice').hidden)$('mpNotice').hidden=true;else if(!$('mpPortal').hidden)$('mpPortal').hidden=true;else if(!$('mpPulse').hidden)closePulse();else if(!$('mpChatList').hidden)closeChatList();else if(!$('mpBoard').hidden)$('mpBoard').hidden=true;else if(!$('mpTask').hidden)$('mpTask').hidden=true;else if(!$('mpOnline').hidden)closeOnline();return}if(e.target.closest?.('#mpRoot')){for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0;return}if(e.key.toLowerCase()==='p'&&MP.connected){showProfile(me.id);e.preventDefault();e.stopImmediatePropagation()}},true);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('mpTutorial').hidden)$('mpTutorial').hidden=true;else if(!$('mpMenu').hidden)$('mpMenu').hidden=true;else if(!$('mpProfileShade').hidden)closeProfile();else if(!$('mpLookShade').hidden)closeLookPanel();else if(!$('mpChat').hidden)closeChat();else if(!$('mpForum').hidden){if(!$('mpForumCompose').hidden||!$('mpForumDetail').hidden)forumSetView('list');else $('mpForum').hidden=true}else if(!$('mpBoard').hidden)$('mpBoard').hidden=true;else if(!$('mpTask').hidden)$('mpTask').hidden=true;else if(!$('mpOnline').hidden)closeOnline();return}if(e.target.closest?.('#mpRoot')){for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0;return}if(e.key.toLowerCase()==='p'&&MP.connected){showProfile(me.id);e.preventDefault();e.stopImmediatePropagation()}},true);
   root.addEventListener('keydown',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
+  root.addEventListener('wheel',e=>e.stopPropagation(),{passive:true});
   root.addEventListener('keyup',e=>{e.stopPropagation();for(const k in keys)keys[k]=0;for(const k in CKEYS)CKEYS[k]=0});
   window.addEventListener('online',()=>{if(token&&!MP.connected&&!soloMode){clearTimeout(reconnectTimer);retries=0;connect()}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&!MP.connected&&!soloMode&&(!ws||ws.readyState>1)){clearTimeout(reconnectTimer);connect()}});
   if(location.protocol==='file:'){status('当前为单机模式');return}
-    try{token=localStorage.getItem(tokenKey)||''}catch{}
+    try{token=localStorage.getItem(tokenKey)||sessionStorage.getItem('mpGuest')||''}catch{}
   /* 剧情模式：单机剧情，不连联机大厅 —— 否则同一张地图上会看到别的玩家在逛（2026-11-25）。 */
   if (/[?&]story=1(?:&|$)/.test(location.search)) {
     soloMode = true; hideAuth(); soloUi('剧情模式 · 单人游玩');
     if (token) { api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(function(p){ if(p&&p.admin){location.replace('/admin.html');return} me=p;look=p.look;profiles.set(p.id,p);try{localStorage.setItem('mpNickname',p.nickname)}catch(e){} }).catch(function(){}) }
+    return;
+  }
+  let guestToken='';
+  try{guestToken=sessionStorage.getItem('mpGuest')||''}catch{}
+  if(!token&&guestToken){
+    token=guestToken;
+    api('/profile/me',{timeout:8000}).then(profile=>{
+      if(token!==guestToken)return;
+      me=profile;look=profile.look;soloMode=true;soloUi();
+    }).catch(error=>{
+      if(token!==guestToken)return;
+      token='';
+      showAuth('暂时无法恢复游客身份：'+error.message+'。网络恢复后可刷新重试。');
+    });
     return;
   }
   if(token){api('/session',{method:'POST',body:'{}'}).then(()=>api('/profile/me')).then(p=>{if(p.admin){location.replace('/admin.html');return}me=p;look=p.look;profiles.set(p.id,p);localStorage.setItem('mpNickname',p.nickname);showLookPrompt=L.isDefault(look);connect()}).catch(()=>{clearAccountState();showAuth()})}else showAuth();
@@ -1943,6 +2067,7 @@
     'cursor:pointer;display:none';
   document.body.appendChild(quest);
   var questArr = quest.querySelector('.sq-arrow'), questMark = quest.querySelector('.sq-mark');
+  var questIsOffscreen = false;
 
   var qstyle = document.createElement('style');
   qstyle.textContent =
@@ -2014,6 +2139,7 @@
     var visible = (fx + halfW > r.left + 2) && (fx - halfW < r.right - 2) &&
                   (fy > r.top + 2) && (sy < r.bottom - 2);
     if (visible) {
+      questIsOffscreen = false;
       /* 钉在头顶：位置夹进画布，保证贴边时也看得见。 */
       var qx = Math.max(r.left + 22, Math.min(r.right - 22, sx));
       /* 纵向按**窗口**夹，不按画布夹：画布上面是 letterbox 空白，
@@ -2024,6 +2150,7 @@
       quest.style.top = qy + 'px';
       quest.title = '和老丁说话';
     } else {
+      questIsOffscreen = true;
       /* 不在画面里：贴在画布边缘的安全区，箭头指向老丁。 */
       var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       var ux = sx - cx, uy = sy - cy, d = Math.hypot(ux, uy) || 1;
@@ -2036,7 +2163,7 @@
       quest.style.left = bx + 'px';
       quest.style.top = by + 'px';
       questArr.style.transform = 'translate(-50%,-50%) rotate(' + ang.toFixed(1) + 'deg)';
-      quest.title = '老丁在画面外 · 点箭头去找他';
+      quest.title = '老丁在画面外 · 箭头只用于指引';
     }
     quest.style.display = 'block';
   }
@@ -2127,6 +2254,10 @@
     '交接班签名齐全，说明不是内部人顺手拿的。那串 302 钥匙，可能还在值班室。',
     '老丁的留言：西看台、器材室、手电、对讲机。他不敢明说，但已经把我该去的地方写出来了。不过西看台先放一放——今天下午有人在田径场捡到个牛皮纸袋，先去找那个人。'
   ];
+  var selectedPages = [0, 4, 5, 7, 15];
+  RECORD_PAGES = selectedPages.map(function (i) { return RECORD_PAGES[i]; });
+  RECORD_THOUGHTS = selectedPages.map(function (i) { return RECORD_THOUGHTS[i]; });
+  var recordExitThought = '还不知道试卷去了哪儿。不过田径队的阿凯在操场捡到了一个牛皮纸袋。我先去跑道边找他，问问那个袋子后来去了哪儿。';
   function openRecordBook() {
     closeTalk();
     try { if (window.StoryUI && StoryUI.hideChapterCard) StoryUI.hideChapterCard(); } catch (e) { }
@@ -2174,24 +2305,23 @@
       paper.querySelector('#recNext').disabled = idx === RECORD_PAGES.length - 1;
       paper.querySelector('#recBody').scrollTop = 0;
     }
-    function thinkThen(continueReading) {
-      var thought = RECORD_THOUGHTS[idx];
-      if (!thought || !window.StoryUI) { continueReading(); return; }
+    function thinkThen(thought, onContinue) {
+      if (!thought || !window.StoryUI) { onContinue(); return; }
       window.StoryUI.talk([{ who: 'you', tag: '心里想', text: thought }], {
         playerName: '我'
-      }).then(function (result) { if (result !== 'cancel') continueReading(); });
+      }).then(function (result) { if (result !== 'cancel') onContinue(); });
     }
     paper.querySelector('#recPrev').onclick = function () { if (idx > 0) { idx--; render(); } };
     paper.querySelector('#recNext').onclick = function () {
-      if (idx < RECORD_PAGES.length - 1) thinkThen(function () { idx++; render(); });
+      if (idx < RECORD_PAGES.length - 1) thinkThen(RECORD_THOUGHTS[idx], function () { idx++; render(); });
     };
     paper.querySelector('#recBack').onclick = function () {
-      thinkThen(function () {
-      wrap.remove();
-      talkOpen = false; activeOverlay = null;
-      document.dispatchEvent(new Event('story-record-finished'));
-      try { var u = new URL(location.href); u.searchParams.delete('guardWin'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { }
-      showTip('记录已放回架上 · 去操场找那个捡到卷子的人');
+      thinkThen(recordExitThought, function () {
+        wrap.remove();
+        talkOpen = false; activeOverlay = null;
+        document.dispatchEvent(new Event('story-record-finished'));
+        try { var u = new URL(location.href); u.searchParams.delete('guardWin'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { }
+        showTip('记录已放回架上 · 去操场找阿凯');
       });
     };
     wrap.addEventListener('click', function (e) {
@@ -2339,6 +2469,17 @@
              shade: !!shade, play: !!playFrame,
              activeTag: activeOverlay ? activeOverlay.tagName : '' };
   };
-  quest.onclick = function () { openTalk('intro'); };
+  quest.onclick = function (e) {
+    e.preventDefault(); e.stopPropagation();
+    if (questIsOffscreen || quest.classList.contains('sq-edge')) {
+      showTip('沿箭头找到老丁；到他身边后再点击头顶问号交谈');
+      return;
+    }
+    if (typeof player === 'undefined' || Math.hypot(player.x - GUARD_POS.x, player.y - GUARD_POS.y) > 110) {
+      showTip('走到老丁身边，再点击他头顶的问号交谈');
+      return;
+    }
+    openTalk('intro');
+  };
   if (/[?&]guardWin=1\b/.test(location.search)) setTimeout(function () { openTalk('record'); }, 1200);
 })();

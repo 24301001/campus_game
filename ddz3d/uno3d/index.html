@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>教室 UNO · 三张红木圆桌</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0d0e;
+               font: 15px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: #e8eef6; }
+  canvas { display: block; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .panel {
+    background: rgba(18, 22, 30, .74); border: 1px solid rgba(120, 160, 220, .22);
+    border-radius: 12px; backdrop-filter: blur(6px);
+  }
+
+  #phase { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+           padding: 7px 18px; font-size: 14px; letter-spacing: .4px; color: #cfe0f4; white-space: nowrap; }
+  #me { position: absolute; top: 14px; left: 14px; padding: 7px 14px; font-size: 13px; color: #b9c8db; }
+
+  #acts { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%);
+          display: flex; gap: 10px; pointer-events: auto; }
+  .act {
+    pointer-events: auto; cursor: pointer; padding: 13px 24px; border-radius: 10px;
+    border: 1px solid rgba(150, 185, 230, .38); background: rgba(28, 36, 50, .88);
+    color: #dfe9f6; font: 600 15px/1 system-ui, "Microsoft YaHei", sans-serif;
+    transition: transform .08s, background .15s;
+  }
+  .act:hover { background: rgba(48, 66, 92, .95); transform: translateY(-1px); }
+  .act:active { transform: translateY(1px); }
+  .act.primary { background: #4874cb; border-color: #6c93de; color: #fff; }
+  .act.primary:hover { background: #5b86da; }
+  .act.uno { background: #b8352f; border-color: #e06a60; color: #fff; }
+  .act.uno:hover { background: #cf443d; }
+  .act:disabled { opacity: .38; cursor: default; transform: none; }
+
+  #toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%) translateY(8px);
+           padding: 8px 18px; border-radius: 9px; background: rgba(180, 60, 50, .92);
+           font-size: 14px; opacity: 0; transition: .18s; }
+  #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #result { position: absolute; left: 50%; top: 20%; transform: translateX(-50%);
+            padding: 18px 34px; text-align: center; font-size: 16px; line-height: 1.9;
+            opacity: 0; transition: .25s; pointer-events: none; }
+  #result.on { opacity: 1; pointer-events: auto; }
+  #result b { font-size: 20px; color: #ffd76e; }
+  #result .again { margin-top: 10px; }
+
+  #colorPick { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%);
+               display: none; gap: 14px; padding: 14px 18px; pointer-events: auto; }
+  #colorPick.on { display: flex; }
+  .cbtn { width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); cursor: pointer; }
+  .cbtn.red { background: #c93a30; } .cbtn.yellow { background: #e3a400; }
+  .cbtn.blue { background: #2e6fb5; } .cbtn.green { background: #3a8f4c; }
+
+  #cover { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+           background: radial-gradient(circle at 50% 40%, rgba(30,42,60,.92), rgba(8,10,14,.97));
+           transition: opacity .35s; overflow: auto; }
+  #cover.on { opacity: 1; }
+  #cover:not(.on) { opacity: 0; pointer-events: none; }
+  #cover .card { text-align: center; padding: 26px 40px; min-width: 320px; max-width: 520px; }
+  #cover h1 { margin: 0 0 6px; font-size: 27px; letter-spacing: 2px; color: #eaf1fa; }
+  #cover p { margin: 0 0 14px; color: #93a6bd; font-size: 13px; }
+  #cover button { padding: 11px 22px; font-size: 14px; border-radius: 9px; cursor: pointer;
+                  border: 1px solid #6c93de; background: #4874cb; color: #fff;
+                  font: 600 14px/1 system-ui, "Microsoft YaHei", sans-serif; }
+  #cover button:hover { background: #5b86da; }
+  #cover button.ghost { background: rgba(28,36,50,.88); border-color: rgba(150,185,230,.38); color: #dfe9f6; }
+  #cover button.ghost:hover { background: rgba(48,66,92,.95); }
+  #cover .row { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  #netHint { margin: 12px 0 0 !important; min-height: 18px; font-size: 12px; color: #8fa4bd; }
+
+  .rooms-title { margin: 14px 0 8px; font-size: 12px; color: #8fa4bd; text-align: left; letter-spacing: .5px; }
+  .rooms { display: flex; flex-direction: column; gap: 7px; max-height: 168px; overflow-y: auto; }
+  .room-row { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+              width: 100%; padding: 9px 12px !important; font-weight: 500 !important; font-size: 13px !important;
+              background: rgba(20,28,40,.86) !important; border-color: rgba(120,160,220,.26) !important;
+              color: #cfe0f4 !important; text-align: left; }
+  .room-row:hover { background: rgba(48,66,92,.95) !important; border-color: #6c93de !important; }
+  .room-row b { color: #ffd76e; font-size: 13px; }
+  .room-row span { color: #8fa4bd; font-size: 12px; }
+  .room-row em { font-style: normal; color: #7fd08a; font-size: 12px; }
+
+  #btnQuit { position: absolute; top: 14px; right: 14px; pointer-events: auto; cursor: pointer;
+             padding: 8px 16px; border-radius: 9px; border: 1px solid rgba(150,185,230,.38);
+             background: rgba(28,36,50,.88); color: #dfe9f6;
+             font: 600 13px/1 system-ui, "Microsoft YaHei", sans-serif; }
+  #btnQuit:hover { background: rgba(74,44,46,.95); border-color: #c98a7f; }
+  #hint { position: absolute; right: 14px; bottom: 26px; font-size: 12px; color: #7d8ea3; }
+
+  #startBox { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+              padding: 18px 28px; text-align: center; display: none; pointer-events: auto; }
+  #startBox.on { display: block; }
+  #startBox p { margin: 0 0 12px; color: #b9c8db; font-size: 13px; }
+</style>
+<link rel="stylesheet" href="./mobile.css?v=20261202-cmr21-wrap">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<style>.uno-playing #campusInviteToggle{display:none!important}</style>
+</head>
+<body>
+<div id="hud">
+  <div id="phase" class="panel">准备中</div>
+  <div id="me" class="panel">你</div>
+  <div id="mobilePlayers" aria-label="四人座位和手牌数"></div>
+
+  <div id="result" class="panel"></div>
+  <div id="toast"></div>
+
+  <div id="acts">
+    <button id="bPlay" class="act primary">出牌</button>
+    <button id="bDraw" class="act">摸牌</button>
+    <button id="bPass" class="act">过牌</button>
+    <button id="bUno" class="act uno">喊 UNO</button>
+  </div>
+
+  <div id="colorPick" class="panel">
+    <button class="cbtn red" data-color="red" aria-label="红色"></button>
+    <button class="cbtn yellow" data-color="yellow" aria-label="黄色"></button>
+    <button class="cbtn blue" data-color="blue" aria-label="蓝色"></button>
+    <button class="cbtn green" data-color="green" aria-label="绿色"></button>
+  </div>
+
+  <div id="startBox" class="panel">
+    <p id="startHint">空位由电脑补齐</p>
+    <button id="btnStart" class="act primary">开始这一局</button>
+  </div>
+
+  <section id="mobileHand" aria-label="我的手牌" hidden>
+    <div id="mobileHandHead"><strong>我的手牌</strong><span id="mobileHandStatus" aria-live="polite"></span></div>
+    <div id="mobileHandCards"></div>
+  </section>
+
+  <div id="hint">拖鼠标转头 · 点牌选中</div>
+  <button id="btnQuit" hidden>退出</button>
+</div>
+
+<div id="cover" class="on">
+  <div class="card panel">
+    <h1>教室 UNO</h1>
+    <p>逸夫楼 YF301 · 三张红木圆桌 · 每桌一局 · 转头能看到别桌的人</p>
+
+    <div class="rooms-title">三张桌（UNO301 / UNO302 / UNO303）</div>
+    <div id="tableList" class="rooms"><div class="room-row"><span>正在取座位表…</span></div></div>
+
+    <div class="row">
+      <button id="btnSolo" class="ghost">单机练习</button>
+      <button id="btnDdz" class="ghost">去打斗地主</button>
+    </div>
+    <p id="netHint"></p>
+  </div>
+</div>
+
+<script src="./rules.js"></script>
+<script type="module" src="./main.js?v=20261202-cmr21-wrap"></script>
+<script src="/ddz3d/invite.js?v=20261204-invite3"></script>
+</body>
+</html>

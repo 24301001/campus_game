@@ -46,7 +46,11 @@
 #mpRoot #mpTaskToggle:hover{border-color:var(--mp-gold);color:#ffe397}
 /* 传送门接在「每日任务」下面（任务 top:276、高约 34 ⇒ 316 正好接住，同一套排法）。 */
 #mpRoot #mpPortalToggle{position:absolute;left:14px;top:316px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
-#mpRoot #mpPortalToggle:hover{border-color:var(--mp-gold);color:#ffe397}
+#mpRoot #mpChatToggle{position:absolute;left:14px;top:356px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
+#mpRoot #mpWeatherToggle{position:absolute;left:14px;top:396px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
+#mpRoot #mpWeatherToggle:hover{border-color:var(--mp-gold);color:#ffe397}
+#mpRoot #mpPortalToggle:hover,#mpRoot #mpChatToggle:hover{border-color:var(--mp-gold);color:#ffe397}
+#mpRoot #mpChatUnread{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center;padding:0 3px}
 /* 单机那两个按钮挪到左下角：它们和"个人主页/玩家精灵"是同一时刻可见的
    （单机访客也是登录态），原来三条 top 全挤在左上同一列里互相压着。 */
 #mpRoot #mpSoloCanteen{position:absolute;left:14px;bottom:60px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
@@ -62,18 +66,21 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpSoloCanteen{display:none}
 #mpRoot #mpOnlineNum{display:inline-block;min-width:17px;margin-left:4px;padding:0 4px;border-radius:9px;background:#2f6b52;color:#dcf6e8;font-size:11px;font-variant-numeric:tabular-nums}
 /* 公告那点红：只有企划组出新通知、而且我没看过时才亮 */
 #mpRoot #mpNoticeDot{display:inline-block;margin-left:2px;color:#c6534d;font-size:10px;vertical-align:top}
-/* 四块面板同一个坑位（right/top 一致）：closeTopPanels() 保证同一时刻只开一块 */
+/* 五块面板同一个坑位（right/top 一致）：closeTopPanels() 保证同一时刻只开一块 */
 #mpRoot #mpBoard,
 #mpRoot #mpNotice,
 #mpRoot #mpTask,
 #mpRoot #mpPortal,
-#mpRoot #mpOnline{position:absolute;right:16px;top:53px;width:330px;max-height:min(520px,calc(100vh - 70px));display:flex;flex-direction:column}
+#mpRoot #mpOnline,
+#mpRoot #mpForum{position:absolute;right:16px;top:53px;width:330px;max-height:min(520px,calc(100vh - 70px));display:flex;flex-direction:column}
+/* 论坛正文长，比另外几块宽一点；手机上仍由 media query 收到整屏宽。 */
+#mpRoot #mpForum{width:360px;max-height:min(560px,calc(100vh - 70px))}
 /* 大厅的面板与按钮统一抬到 46：地图上那几颗楼宇「i」在 45（building.css），
    这样点开公告/留言板/私聊/每日任务/当前在线时能把「i」盖住。
    仍然低于猫图的 52 —— 猫猫图鉴原来的层序不动。 */
-#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpChat,#mpRoot #mpGuard,
+#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpChat,#mpRoot #mpChatList,#mpRoot #mpGuard,
 #mpRoot #mpNearby,#mpRoot #mpAuthShade,#mpRoot #mpProfileShade,#mpRoot #mpLookShade,#mpRoot #mpReportShade,
-#mpRoot #mpTopBtns,#mpRoot #mpSelf,#mpRoot #mpSprite,#mpRoot #mpSummonGuard,#mpRoot #mpTaskToggle,#mpRoot #mpPortalToggle,
+#mpRoot #mpTopBtns,#mpRoot #mpSelf,#mpRoot #mpSprite,#mpRoot #mpSummonGuard,#mpRoot #mpTaskToggle,#mpRoot #mpPortalToggle,#mpRoot #mpChatToggle,#mpRoot #mpWeatherToggle,
 #mpRoot #mpSoloCanteen,#mpRoot #mpSoloExit,#mpRoot #mpStatus,#mpRoot #mpMenu{z-index:46}
 /* [QODER-FIX #20] 抽屉里的 NPC 应用自身顶部也有“退出/返回”按钮，原来的公告按钮正好压在上面。
    嵌入状态（#ctrP 可见）把右上角那排按钮连同面板整体下移一行，避开 NPC 自己的标题栏。 */
@@ -82,7 +89,8 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpBoard,
 body:has(#ctrP:not([hidden])) #mpRoot #mpNotice,
 body:has(#ctrP:not([hidden])) #mpRoot #mpTask,
 body:has(#ctrP:not([hidden])) #mpRoot #mpPortal,
-body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
+body:has(#ctrP:not([hidden])) #mpRoot #mpOnline,
+body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpBoardList{overflow:auto;min-height:100px;max-height:370px}
 /* ---- 📢 公告：企划组的更新通知（写死在 lobby.js 的 NOTICES 里，不占数据库） ---- */
 #mpRoot #mpNoticeList{overflow:auto;min-height:100px;max-height:370px}
@@ -114,6 +122,7 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
 #mpRoot #mpPortalBody{padding:8px 12px 10px;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:370px}
 #mpRoot .mp-portal-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;border:1px solid var(--mp-line);border-radius:5px;background:var(--mp-deep);color:var(--mp-ink);text-align:left}
 #mpRoot .mp-portal-row:hover{border-color:var(--mp-gold);background:#232b36}
+#mpRoot .mp-portal-row{min-height:48px}
 #mpRoot .mp-portal-row:active{transform:translateY(1px)}
 #mpRoot .mp-portal-tag{flex:none;font-size:19px;line-height:1}
 #mpRoot .mp-portal-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
@@ -134,6 +143,56 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
 #mpRoot .mp-post-meta{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--mp-muted);margin-bottom:2px}
 #mpRoot .mp-compose{display:flex;gap:6px;padding:10px;border-top:1px solid var(--mp-line)}
 #mpRoot .mp-compose .mp-field{flex:1}
+/* ---- 🗣 校园论坛：列表 / 发帖 / 详情 / 留言 / 点赞 ---- */
+#mpRoot .mp-forum-view{display:flex;flex-direction:column;min-height:0;flex:1}
+#mpRoot .mp-forum-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #343c48}
+#mpRoot .mp-forum-bar .mp-muted{margin-right:auto;font-size:11px}
+#mpRoot .mp-forum-bar .mp-primary,#mpRoot .mp-forum-bar .mp-secondary{padding:5px 9px;font-size:12px}
+#mpRoot #mpForumList{overflow:auto;min-height:110px;max-height:400px}
+#mpRoot .mp-forum-item{display:flex;gap:9px;padding:11px 12px;border-bottom:1px solid #343c48;cursor:pointer;min-width:0}
+#mpRoot .mp-forum-item:hover{background:#232a34}
+#mpRoot .mp-forum-avatar{flex:none;padding:0;border:0;background:none;line-height:0;pointer-events:auto}
+#mpRoot .mp-forum-avatar .mp-avatar{width:38px;height:38px;pointer-events:none}
+#mpRoot .mp-forum-main{min-width:0;flex:1}
+#mpRoot .mp-forum-meta{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--mp-muted);min-width:0}
+#mpRoot .mp-forum-meta b{color:var(--mp-ink);font-size:12px;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mpRoot .mp-forum-item-title{margin:3px 0 2px;font-size:14px;line-height:1.4;color:var(--mp-gold);overflow-wrap:anywhere}
+#mpRoot .mp-forum-excerpt{margin:0 0 5px;font-size:12px;line-height:1.55;color:var(--mp-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#mpRoot .mp-forum-stats{display:flex;align-items:center;gap:12px;font-size:11px;color:var(--mp-muted)}
+#mpRoot .mp-forum-like{border:0;background:none;padding:0;color:var(--mp-muted);font-size:12px;font-weight:700}
+#mpRoot .mp-forum-like:hover{color:#ffb3a8}
+#mpRoot .mp-forum-like.on{color:#ff8a7a}
+#mpRoot .mp-forum-like:disabled{opacity:.6;cursor:default}
+#mpRoot .mp-forum-pin{display:inline-block;padding:0 5px;margin-right:6px;border:1px solid #6b5a2a;border-radius:3px;
+  background:#2a2413;color:var(--mp-gold);font-size:10px;font-weight:700;line-height:16px;vertical-align:1px}
+#mpRoot .mp-forum-report{border:0;background:none;padding:0;color:var(--mp-muted);font-size:11px;margin-left:auto}
+#mpRoot .mp-forum-report:hover{color:#f0a9a4}
+#mpRoot .mp-forum-comment .mp-forum-meta .mp-forum-report{margin-left:auto}
+#mpRoot .mp-forum-comment .mp-forum-meta .mp-forum-pinbtn{border:0;background:none;padding:0;color:var(--mp-gold);
+  font-size:11px;margin-left:auto}
+#mpRoot .mp-forum-comment .mp-forum-meta .mp-forum-pinbtn:hover{color:#ffd77a}
+#mpRoot .mp-forum-comment .mp-forum-meta .mp-forum-pinbtn + .mp-forum-report{margin-left:8px}
+#mpRoot #mpForumCompose{padding:12px;overflow:auto}
+#mpRoot .mp-forum-label{display:block;margin:0 0 10px;font-size:12px;color:var(--mp-muted)}
+#mpRoot .mp-forum-label .mp-field{margin-top:4px}
+#mpRoot #mpForumContent{resize:vertical;min-height:110px;line-height:1.6}
+#mpRoot .mp-forum-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+#mpRoot #mpForumDetail{flex:1;min-height:0}
+#mpRoot #mpForumDetailBody{overflow:auto;padding:12px;min-height:80px;max-height:420px}
+#mpRoot .mp-forum-detail-author{display:flex;align-items:center;gap:9px}
+#mpRoot .mp-forum-detail-author .mp-avatar{width:42px;height:42px}
+#mpRoot .mp-forum-detail-title{margin:10px 0 6px;font-size:16px;line-height:1.45;color:var(--mp-gold);overflow-wrap:anywhere}
+#mpRoot .mp-forum-content{font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:10px}
+#mpRoot .mp-forum-comments-title{margin:4px 0 2px;padding-top:10px;border-top:1px solid #343c48;font-size:12px;color:var(--mp-teal)}
+#mpRoot .mp-forum-comment{display:flex;gap:8px;padding:9px 0;border-bottom:1px solid #2b333d}
+#mpRoot .mp-forum-comment:last-child{border-bottom:0}
+#mpRoot .mp-forum-comment .mp-avatar{width:30px;height:30px}
+#mpRoot .mp-forum-comment-body{min-width:0;flex:1}
+#mpRoot .mp-forum-comment-text{margin-top:2px;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#mpRoot .mp-forum-comment-form{display:flex;gap:6px;padding:10px 12px 12px;border-top:1px solid var(--mp-line)}
+#mpRoot .mp-forum-comment-form textarea{flex:1;resize:vertical;min-height:38px;max-height:110px}
+#mpRoot .mp-forum-comment-form .mp-primary{flex:none;align-self:flex-end}
+#mpRoot #mpForumListView .mp-empty,#mpRoot .mp-forum-comment-list .mp-empty{padding:18px 12px}
 #mpRoot #mpChat{position:absolute;right:16px;top:56px;bottom:55px;width:350px;display:flex;flex-direction:column;max-height:680px}
 #mpRoot #mpChat .mp-head{justify-content:flex-start}
 #mpRoot #mpChatTitle{flex:1;min-width:0}
@@ -146,6 +205,18 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
 #mpRoot .mp-message small{display:block;color:var(--mp-muted);font-size:10px}
 #mpRoot #mpChatForm{display:flex;gap:6px;padding:10px;border-top:1px solid var(--mp-line)}
 #mpRoot #mpChatInput{flex:1;resize:none;min-height:38px;max-height:95px}
+#mpRoot #mpChatList{position:absolute;right:16px;top:56px;bottom:55px;width:350px;display:flex;flex-direction:column;max-height:680px}
+#mpRoot #mpChatList .mp-head{justify-content:space-between}
+#mpRoot #mpChatListBody{flex:1;overflow:auto;padding:8px}
+#mpRoot .mp-chat-item{display:flex;width:100%;gap:10px;align-items:center;padding:9px 8px;border:0;border-radius:8px;background:transparent;color:var(--mp-fg,#e8eef6);cursor:pointer;text-align:left;font:inherit}
+#mpRoot .mp-chat-item:hover{background:rgba(255,255,255,.07)}
+#mpRoot .mp-chat-item .av{width:38px;height:38px;flex:none}
+#mpRoot .mp-chat-item .mp-avatar{width:38px;height:38px}
+#mpRoot .mp-chat-item .who{flex:1;min-width:0}
+#mpRoot .mp-chat-item b{display:block;font-size:14px;font-weight:700}
+#mpRoot .mp-chat-item small{display:block;font-size:11.5px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mpRoot .mp-chat-item .unread{min-width:18px;height:18px;border-radius:9px;background:#d64545;color:#fff;font:700 11px/18px system-ui,sans-serif;text-align:center;padding:0 4px}
+#mpRoot .mp-chat-empty{padding:16px;font-size:12.5px;opacity:.7;line-height:1.7}
 #mpRoot #mpAuthShade,#mpRoot #mpProfileShade,#mpRoot #mpLookShade,#mpRoot #mpReportShade{position:absolute;inset:0;background:rgba(8,12,18,.72);pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:16px}
 #mpRoot #mpAuth{width:min(370px,100%);padding:18px;max-height:100%;overflow:auto}
 #mpRoot #mpAuth h2{font-size:18px;color:var(--mp-gold);margin:0 0 5px}
@@ -295,7 +366,7 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpOnline{top:101px}
 #mpRoot #mpMenu button:hover{background:#354052}
 #mpRoot .mp-empty{padding:20px 14px;color:var(--mp-muted);text-align:center}
 #huduser{display:none}
-@media(max-width:650px){#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpChat{right:8px;width:min(350px,calc(100vw - 16px))}#mpRoot #mpSelf{top:12px;left:8px}#mpRoot #mpSprite{top:82px;left:8px}#mpRoot #mpSummonGuard{top:172px;left:8px}#mpRoot #mpTaskToggle{top:212px;left:8px}#mpRoot #mpPortalToggle{top:252px;left:8px}#mpRoot #mpTopBtns{right:8px;top:12px}#mpRoot #mpSoloCanteen{bottom:58px;left:8px}#mpRoot #mpSoloExit{bottom:14px;left:8px}#mpRoot #mpGuard{right:8px;bottom:8px;max-height:calc(100vh - 24px)}#mpRoot #mpGuardLog{min-height:150px}
+@media(max-width:650px){#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpChat,#mpRoot #mpChatList{right:8px;width:min(350px,calc(100vw - 16px))}#mpRoot #mpSelf{top:12px;left:8px}#mpRoot #mpSprite{top:82px;left:8px}#mpRoot #mpSummonGuard{top:172px;left:8px}#mpRoot #mpTaskToggle{top:212px;left:8px}#mpRoot #mpPortalToggle{top:252px;left:8px}#mpRoot #mpChatToggle{top:292px;left:8px}#mpRoot #mpWeatherToggle{top:332px;left:8px}#mpRoot #mpTopBtns{right:8px;top:12px}#mpRoot #mpSoloCanteen{bottom:58px;left:8px}#mpRoot #mpSoloExit{bottom:14px;left:8px}#mpRoot #mpGuard{right:8px;bottom:8px;max-height:calc(100vh - 24px)}#mpRoot #mpGuardLog{min-height:150px}
   /* 窄屏右上角要挤下三颗按钮，而左边个人中心那块也占着 12px 那一行：
      按钮只留图标（字在面板标题里、鼠标悬停也有提示），不然三颗一定压到左列上去。 */
   #mpRoot #mpTopBtns .mp-btn-txt{display:none}
@@ -420,3 +491,228 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
    左边再占 210 只会把窗口撑得更宽更挤；窗口收回 370 的单栏。 */
 #mpRoot #mpAuth.mp-auth-reg{width:min(370px,100%)}
 #mpRoot #mpAuth.mp-auth-reg .mp-auth-art{display:none}
+/* 窄屏右上角加了论坛后共五颗按钮；左边「个人中心」只留头像，昵称在地图上和面板里都有。 */
+@media(max-width:650px){#mpRoot #mpSelf{padding:4px 6px;gap:0}#mpRoot #mpSelf .mp-self-name{display:none}}
+
+/* 手机竖屏：保留地图操作区，把次要功能收进可展开的菜单。 */
+#mpRoot #mpMobileTools{display:none}
+@media(max-width:700px){
+  #mpRoot{font-size:14px}
+  #mpRoot #mpSelf{top:calc(8px + env(safe-area-inset-top));left:8px;width:44px;height:44px;padding:4px;justify-content:center}
+  #mpRoot #mpSelf .mp-avatar{width:34px;height:34px}
+  #mpRoot #mpTopBtns{top:calc(8px + env(safe-area-inset-top));right:8px;gap:3px}
+  #mpRoot #mpTopBtns button{width:44px;height:44px;padding:0;font-size:16px}
+  #mpRoot #mpMobileTools{position:absolute;left:8px;top:calc(60px + env(safe-area-inset-top));display:block;min-width:100px;min-height:44px;padding:7px 10px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto;z-index:47;font-weight:700}
+  #mpRoot #mpSprite,#mpRoot #mpSummonGuard,#mpRoot #mpTaskToggle,#mpRoot #mpPortalToggle,#mpRoot #mpChatToggle{display:none;left:8px;width:136px;min-height:44px;padding:8px;text-align:left;z-index:47}
+  #mpRoot.mp-mobile-tools-open #mpSprite,#mpRoot.mp-mobile-tools-open #mpSummonGuard,#mpRoot.mp-mobile-tools-open #mpTaskToggle,#mpRoot.mp-mobile-tools-open #mpPortalToggle,#mpRoot.mp-mobile-tools-open #mpChatToggle{display:block}
+  #mpRoot #mpSprite{top:calc(110px + env(safe-area-inset-top))}
+  #mpRoot #mpSummonGuard{top:calc(160px + env(safe-area-inset-top))}
+  #mpRoot #mpTaskToggle{top:calc(210px + env(safe-area-inset-top))}
+  #mpRoot #mpPortalToggle{top:calc(260px + env(safe-area-inset-top))}
+  #mpRoot #mpChatToggle{top:calc(310px + env(safe-area-inset-top))}
+  #mpRoot #mpWeatherToggle{top:calc(360px + env(safe-area-inset-top))}
+  #mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpPulse{right:8px;top:calc(60px + env(safe-area-inset-top));width:calc(100vw - 16px);max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpPulse,#mpRoot #mpChat,#mpRoot #mpChatList,#mpRoot #mpGuard{z-index:48}
+  #mpRoot #mpChat,#mpRoot #mpChatList{right:8px;top:calc(60px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100vw - 16px);max-height:none}
+  #mpRoot #mpGuard{right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100vw - 16px);max-height:calc(100dvh - 72px)}
+  #mpRoot #mpAuthShade,#mpRoot #mpProfileShade,#mpRoot #mpLookShade,#mpRoot #mpReportShade{padding:8px}
+  #mpRoot #mpAuth,#mpRoot #mpProfile,#mpRoot #mpLook{max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #mpRoot #mpAuth .mp-auth-main{padding:14px}
+  #mpRoot .mp-field{min-height:44px;font-size:16px}
+  #mpRoot .mp-primary,#mpRoot .mp-secondary,#mpRoot .mp-icon,#mpRoot #mpGuardQuick button,#mpRoot #mpSoloCanteen,#mpRoot #mpSoloExit{min-height:44px}
+  #mpRoot .mp-icon{min-width:44px}
+  #mpRoot #mpRunHud{bottom:calc(166px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}
+  #mpRoot #mpNearby{bottom:calc(174px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}
+  #mpRoot #mpLook .mp-pixel3d-host{--p3d-h:260px}
+  #mpRoot #mpSoloCanteen{bottom:calc(192px + env(safe-area-inset-bottom));left:auto;right:8px}
+  #mpRoot #mpSoloExit{bottom:calc(140px + env(safe-area-inset-bottom));left:auto;right:8px}
+}
+
+/* ===== 游玩教程：木框告示牌（2026-11-24） =====
+   字体 Ma Shan Zheng（SIL OFL 1.1），本地子集见 mp/fonts/mashan-subset.ttf。 */
+@font-face{font-family:"PCBrush";src:url("fonts/mashan-subset.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
+#mpRoot .mp-tut{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+#mpRoot .mp-tut-shade{position:absolute;inset:0;background:rgba(6,9,13,.62);backdrop-filter:blur(2px)}
+#mpRoot .mp-tut-board{position:relative;z-index:1;width:min(880px,94vw);padding:26px;border:3px solid #33200f;border-radius:10px;
+  background-color:#7a4a27;
+  background-image:
+    radial-gradient(ellipse 26px 9px at 18% 24%,rgba(52,30,12,.55),rgba(52,30,12,0) 70%),
+    radial-gradient(ellipse 18px 7px at 79% 71%,rgba(52,30,12,.5),rgba(52,30,12,0) 70%),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.13) 0 1px,rgba(255,255,255,.035) 1px 3px,rgba(0,0,0,0) 3px 8px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,0) 1px 21px),
+    linear-gradient(180deg,#945f34 0%,#78471f 36%,#6b3c1b 63%,#83502a 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,222,176,.22),
+    inset 0 0 0 10px rgba(0,0,0,.24),
+    inset 0 2px 0 rgba(255,255,255,.16),
+    0 22px 50px rgba(0,0,0,.58);
+  transform:rotate(-.35deg)}
+#mpRoot .mp-tut-board::before{content:"";position:absolute;inset:0;border-radius:8px;pointer-events:none;
+  background:
+    linear-gradient(180deg,rgba(0,0,0,0) calc(33% - 2px),rgba(0,0,0,.38) 33%,rgba(255,255,255,.09) calc(33% + 2px),rgba(0,0,0,0) calc(33% + 5px)),
+    linear-gradient(180deg,rgba(0,0,0,0) calc(66% - 2px),rgba(0,0,0,.38) 66%,rgba(255,255,255,.09) calc(66% + 2px),rgba(0,0,0,0) calc(66% + 5px))}
+#mpRoot .mp-tut-nail{position:absolute;width:13px;height:13px;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,#f0e0bb,#a9895a 55%,#4a3018 100%);
+  box-shadow:0 1px 2px rgba(0,0,0,.6),inset 0 -1px 1px rgba(0,0,0,.35)}
+#mpRoot .mp-tut-nail.tl{left:9px;top:9px}
+#mpRoot .mp-tut-nail.tr{right:9px;top:9px}
+#mpRoot .mp-tut-nail.bl{left:9px;bottom:9px}
+#mpRoot .mp-tut-nail.br{right:9px;bottom:9px}
+#mpRoot .mp-tut-paper{position:relative;padding:26px 34px 30px;border-radius:2px 2px 3px 3px;overflow:hidden;clip-path:polygon(0 0,100% 0,100% calc(100% - 48px),calc(100% - 48px) 100%,0 100%);
+  background-color:#f6ecd2;
+  background-image:
+    radial-gradient(120% 90% at 18% 8%,rgba(255,255,255,.80),rgba(255,255,255,0) 55%),
+    radial-gradient(70% 60% at 90% 96%,rgba(168,128,62,.38),rgba(168,128,62,0) 72%),
+    radial-gradient(34% 26% at 74% 14%,rgba(186,144,72,.20),rgba(186,144,72,0) 70%),
+    radial-gradient(50% 36% at 4% 84%,rgba(182,142,78,.24),rgba(182,142,78,0) 72%),
+    radial-gradient(18% 12% at 88% 34%,rgba(176,136,70,.16),rgba(176,136,70,0) 70%),
+    linear-gradient(158deg,#fcf7e8 0%,#f5e8ca 52%,#e7d1a2 100%);
+  box-shadow:
+    inset 0 0 38px rgba(122,86,38,.26),
+    inset 0 0 6px rgba(122,86,38,.18),
+    inset 0 1px 0 rgba(255,255,255,.85),
+    0 6px 16px rgba(0,0,0,.38);
+  transform:rotate(.18deg)}
+#mpRoot .mp-tut-grain{position:absolute;inset:0;pointer-events:none;opacity:.10;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+#mpRoot .mp-tut-fold{position:absolute;right:0;bottom:0;z-index:3;width:48px;height:48px;pointer-events:none;
+  clip-path:polygon(0 0,100% 0,0 100%);
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.85) 0 6%,rgba(255,255,255,0) 26%,rgba(120,90,50,.16) 100%),
+    radial-gradient(150% 150% at 0% 0%,#fffdf6 0%,#f7ecd4 55%,#e7d2a6 100%);
+  filter:drop-shadow(-3px -3px 4px rgba(90,62,26,.22))}
+#mpRoot .mp-tut-fold::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(225deg,rgba(120,90,50,0) 0 86%,rgba(120,90,50,.28) 88%,rgba(255,255,255,.55) 90%,rgba(255,255,255,0) 100%)}
+#mpRoot .mp-tut-close{position:absolute;right:12px;top:10px;z-index:3;width:30px;height:30px;padding:0;cursor:pointer;
+  border:1px solid rgba(60,40,20,.45);border-radius:50%;color:#3a2712;font-weight:700;font-size:17px;line-height:28px;
+  background:radial-gradient(circle at 35% 30%,#ecd8ab,#b98f56 72%);
+  box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.6)}
+#mpRoot .mp-tut-scroll{position:relative;z-index:2;max-width:720px;margin:0 auto;max-height:calc(90vh - 118px);overflow:auto;padding-right:8px}
+#mpRoot .mp-tut-scroll::-webkit-scrollbar{width:8px}
+#mpRoot .mp-tut-scroll::-webkit-scrollbar-thumb{background:rgba(110,80,40,.35);border-radius:4px}
+#mpRoot .mp-tut h2{font-family:"PCBrush","KaiTi","STKaiti","楷体",cursive;font-size:31px;margin:0 0 2px;color:#2f2211;letter-spacing:.06em;font-weight:400}
+#mpRoot .mp-tut .sub{font-family:"PCBrush","KaiTi","STKaiti","楷体",cursive;font-size:14px;color:#7c6236;letter-spacing:.22em;margin:0 0 16px}
+#mpRoot .mp-tut h3{font-family:"PCBrush","KaiTi","STKaiti","楷体",cursive;font-size:19px;margin:11px 0 4px;color:#4a3418;font-weight:400}
+#mpRoot .mp-tut p,#mpRoot .mp-tut li{font-family:"PCBrush","KaiTi","STKaiti","楷体",cursive;font-size:16px;line-height:1.72;color:#3b2b1a}
+#mpRoot .mp-tut p{margin:0 0 6px;text-indent:2em}
+#mpRoot .mp-tut ul{margin:0 0 6px;padding-left:1.15em}
+#mpRoot .mp-tut li{margin:0 0 3px}
+#mpRoot .mp-tut .sign{margin:12px 76px 0 0;display:flex;align-items:center;justify-content:flex-end;gap:10px}
+#mpRoot .mp-tut .sign span{font-family:"PCBrush","KaiTi","STKaiti","楷体",cursive;font-size:17px;color:#4a3418}
+#mpRoot .mp-tut-seal{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;
+  border:2px solid #b03a2e;border-radius:4px;color:#b03a2e;font-family:"PCBrush","KaiTi","STKaiti",cursive;font-size:15px;
+  line-height:1.0;letter-spacing:1px;text-align:center;transform:rotate(-7deg);opacity:.8}
+#mpRoot .mp-tut-hint{display:none;position:absolute;left:50%;bottom:5px;transform:translateX(-50%);z-index:3;
+  font:12px/1.4 "Microsoft YaHei",sans-serif;color:#8a6a3f;opacity:.75;pointer-events:none;white-space:nowrap}
+@media (max-height:820px){#mpRoot .mp-tut-hint{display:block}#mpRoot .mp-tut-scroll{padding-bottom:20px}}
+@media (max-width:640px){
+  #mpRoot .mp-tut-board{padding:14px;width:96vw}
+  #mpRoot .mp-tut-paper{padding:18px 16px 22px}
+  #mpRoot .mp-tut h2{font-size:24px}
+  #mpRoot .mp-tut p,#mpRoot .mp-tut li{font-size:15px}
+  #mpRoot .mp-tut-scroll{max-height:calc(92vh - 80px)}
+}
+
+/* ===== 公告 / 留言板 / 论坛：复用教程的木框 + 白纸皮肤（2026-11-24） ===== */
+#mpRoot #mpNotice,#mpRoot #mpBoard,#mpRoot #mpForum{
+  --w-ink:#3b2b1a;--w-muted:#7a6238;--w-soft:#8a7346;--w-line:rgba(90,62,26,.26);--w-red:#7a3b2a;
+  padding:12px;border:3px solid #33200f;border-radius:10px;color:var(--w-ink);
+  background-color:#7a4a27;
+  background-image:
+    radial-gradient(ellipse 20px 7px at 20% 26%,rgba(52,30,12,.45),rgba(52,30,12,0) 70%),
+    repeating-linear-gradient(90deg,rgba(0,0,0,.13) 0 1px,rgba(255,255,255,.035) 1px 3px,rgba(0,0,0,0) 3px 8px),
+    repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,rgba(0,0,0,0) 1px 19px),
+    linear-gradient(180deg,#945f34 0%,#78471f 40%,#6b3c1b 70%,#83502a 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,222,176,.20),
+    inset 0 0 0 8px rgba(0,0,0,.20),
+    0 16px 34px rgba(0,0,0,.50)}
+#mpRoot #mpNotice::before,#mpRoot #mpBoard::before,#mpRoot #mpForum::before{
+  content:"";position:absolute;inset:10px;z-index:0;border-radius:2px;pointer-events:none;
+  background-color:#f6ecd2;
+  background-image:
+    radial-gradient(120% 90% at 18% 8%,rgba(255,255,255,.78),rgba(255,255,255,0) 55%),
+    radial-gradient(70% 60% at 90% 96%,rgba(168,128,62,.30),rgba(168,128,62,0) 72%),
+    radial-gradient(46% 34% at 6% 82%,rgba(182,142,78,.20),rgba(182,142,78,0) 72%),
+    linear-gradient(158deg,#fcf7e8 0%,#f5e8ca 52%,#e7d1a2 100%);
+  box-shadow:inset 0 0 28px rgba(122,86,38,.22),inset 0 1px 0 rgba(255,255,255,.8)}
+#mpRoot #mpNotice>*,#mpRoot #mpBoard>*,#mpRoot #mpForum>*{position:relative;z-index:1}
+
+/* 头部与按钮 */
+#mpRoot #mpNotice .mp-head,#mpRoot #mpBoard .mp-head,#mpRoot #mpForum .mp-head{
+  padding:7px 6px 8px;border-bottom:1px solid var(--w-line)}
+#mpRoot #mpNotice .mp-title,#mpRoot #mpBoard .mp-title,#mpRoot #mpForum .mp-title{color:#4a3418}
+#mpRoot #mpNotice .mp-icon,#mpRoot #mpBoard .mp-icon,#mpRoot #mpForum .mp-icon{color:#6b4c24}
+#mpRoot #mpNotice .mp-icon:hover,#mpRoot #mpBoard .mp-icon:hover,#mpRoot #mpForum .mp-icon:hover{color:#2f2211}
+#mpRoot #mpNotice .mp-primary,#mpRoot #mpBoard .mp-primary,#mpRoot #mpForum .mp-primary{
+  border:1px solid #8a6428;background:linear-gradient(#e8c67f,#c99c4f);color:#33200f}
+#mpRoot #mpNotice .mp-primary:hover,#mpRoot #mpBoard .mp-primary:hover,#mpRoot #mpForum .mp-primary:hover{
+  background:linear-gradient(#f0d494,#d6a95c)}
+#mpRoot #mpNotice .mp-secondary,#mpRoot #mpBoard .mp-secondary,#mpRoot #mpForum .mp-secondary{
+  border:1px solid rgba(90,62,26,.35);background:#efe0bf;color:#4a3418}
+#mpRoot #mpNotice .mp-secondary:hover,#mpRoot #mpBoard .mp-secondary:hover,#mpRoot #mpForum .mp-secondary:hover{
+  background:#f6e9cd}
+#mpRoot #mpNotice .mp-field,#mpRoot #mpBoard .mp-field,#mpRoot #mpForum .mp-field{
+  background:#fbf3df;color:#3b2b1a;border:1px solid rgba(90,62,26,.35)}
+#mpRoot #mpNotice .mp-field::placeholder,#mpRoot #mpBoard .mp-field::placeholder,#mpRoot #mpForum .mp-field::placeholder{color:#a08a5e}
+#mpRoot #mpNotice .mp-muted,#mpRoot #mpBoard .mp-muted,#mpRoot #mpForum .mp-muted{color:var(--w-muted)}
+#mpRoot #mpNotice .mp-empty,#mpRoot #mpBoard .mp-empty,#mpRoot #mpForum .mp-empty{color:var(--w-muted)}
+
+/* 公告条目 */
+#mpRoot #mpNotice .mp-notice{padding:9px 4px;border-bottom:1px solid rgba(90,62,26,.16)}
+#mpRoot #mpNotice .mp-notice:last-child{border-bottom:0}
+#mpRoot #mpNotice .mp-notice-head b{color:#3b2b1a}
+#mpRoot #mpNotice .mp-notice-head time{color:var(--w-soft)}
+#mpRoot #mpNotice .mp-notice-tag{background:rgba(122,59,42,.10);border:1px solid rgba(122,59,42,.35);color:var(--w-red)}
+#mpRoot #mpNotice .mp-notice-body{color:#3b2b1a}
+#mpRoot #mpNotice .mp-notice-foot,#mpRoot #mpForum .mp-notice-foot{border-top:1px solid var(--w-line);color:var(--w-soft)}
+
+/* 留言条目 */
+#mpRoot #mpBoard .mp-post{padding:9px 4px;border-bottom:1px solid rgba(90,62,26,.16)}
+#mpRoot #mpBoard .mp-post-meta{color:var(--w-soft)}
+#mpRoot #mpBoard .mp-post-body{color:#3b2b1a}
+#mpRoot #mpBoard .mp-compose{padding:9px 4px 4px;border-top:1px solid var(--w-line)}
+
+/* 论坛列表 / 详情 / 发帖 */
+#mpRoot #mpForum .mp-forum-bar{padding:7px 4px;border-bottom:1px solid var(--w-line)}
+#mpRoot #mpForum .mp-forum-item{padding:9px 4px;border-bottom:1px solid rgba(90,62,26,.16)}
+#mpRoot #mpForum .mp-forum-item:hover{background:rgba(122,86,38,.08)}
+#mpRoot #mpForum .mp-forum-item-title{color:#4a3418}
+#mpRoot #mpForum .mp-forum-excerpt{color:var(--w-muted)}
+#mpRoot #mpForum .mp-forum-meta,#mpRoot #mpForum .mp-forum-stats{color:var(--w-soft)}
+#mpRoot #mpForum .mp-forum-meta b{color:#4a3418}
+#mpRoot #mpForum .mp-forum-pin{background:rgba(122,59,42,.10);border-color:rgba(122,59,42,.35);color:var(--w-red)}
+#mpRoot #mpForum .mp-forum-detail-title{color:#4a3418}
+#mpRoot #mpForum .mp-forum-content{color:#3b2b1a}
+#mpRoot #mpForum .mp-forum-label{color:#6b4c24}
+#mpRoot #mpForum .mp-forum-comment{border-bottom:1px solid rgba(90,62,26,.14)}
+#mpRoot #mpForum .mp-forum-comment-body{color:#3b2b1a}
+#mpRoot #mpForum .mp-forum-like{color:var(--w-red)}
+#mpRoot #mpForum .mp-forum-report{color:var(--w-soft)}
+#mpRoot #mpNotice .mp-error,#mpRoot #mpBoard .mp-error,#mpRoot #mpForum .mp-error{color:#a3342a}
+
+/* 面板内滚动条 */
+#mpRoot #mpNoticeList::-webkit-scrollbar,#mpRoot #mpBoardList::-webkit-scrollbar,
+#mpRoot #mpForumList::-webkit-scrollbar,#mpRoot #mpForum .mp-forum-view::-webkit-scrollbar{width:8px}
+#mpRoot #mpNoticeList::-webkit-scrollbar-thumb,#mpRoot #mpBoardList::-webkit-scrollbar-thumb,
+#mpRoot #mpForumList::-webkit-scrollbar-thumb,#mpRoot #mpForum .mp-forum-view::-webkit-scrollbar-thumb{
+  background:rgba(110,80,40,.35);border-radius:4px}
+
+/* forum-composer-sticky */
+#mpRoot #mpForumDetail:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+#mpRoot #mpForumDetailBody {
+  min-height: 0;
+}
+#mpRoot #mpForumDetailBody > .mp-forum-comment-form {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #f2e4c6;
+  border-top-color: var(--w-line, var(--mp-line));
+}
+#mpRoot #mpForumDetailBody > .mp-forum-comment-form textarea {
+  min-width: 0;
+}

@@ -1,7 +1,7 @@
 /* 照片 → 形象完全在浏览器处理：定位脸、分区取色并拼装像素部件。
    认不出脸时会用默认脸框和可手动调整的配方。服务端只保存 look，不接收照片。 */
 (() => {
-  const fallback = {skin:'#e0ae87',faceShape:'round',hairStyle:'short',hairColor:'#3c291f',eye:'round',eyeColor:'#238d9a',mouth:'soft',cloth:'#f1f0ea',clothAlt:'#293944',clothPattern:'stripe',pants:'#3d5274',acc:'none',accColor:'#b67a56',packColor:'#b4552f'};
+  const fallback = {special:'',skin:'#e0ae87',faceShape:'round',hairStyle:'short',hairColor:'#3c291f',eye:'round',eyeColor:'#238d9a',mouth:'soft',cloth:'#f1f0ea',clothAlt:'#293944',clothPattern:'stripe',pants:'#3d5274',acc:'none',accColor:'#b67a56',packColor:'#b4552f'};
   const previousFallback = {skin:'#f2c9a0',faceShape:'round',hairStyle:'short',hairColor:'#30251e',eye:'round',eyeColor:'#332a2b',mouth:'soft',cloth:'#c94954',clothAlt:'#f3eee7',clothPattern:'solid',pants:'#38516d',acc:'none',accColor:'#b67a56'};
   const oldFallback = {skin:'#e9bb92',hairStyle:'short',hairColor:'#241d1a',eye:'round',cloth:'#3f6ea8',pants:'#454c5a',acc:'none'};
   const cache = new Map();
@@ -23,6 +23,8 @@
     if(['soft','smile'].includes(v.mouth))result.mouth=v.mouth;
     if(['none','glasses','cap','scarf'].includes(v.acc))result.acc=v.acc;
     if(['solid','stripe'].includes(v.clothPattern))result.clothPattern=v.clothPattern;
+    /* 特殊皮肤：固定成品形象，不吃任何形象配方（2026-11-25）。 */
+    if(/^(pony(-(pp|aj|fs|ra|rd))?|conan|conan2|ran|ai|shin|masao|nene|bo|kazama|kazama2|peppa|shin2|aiai|nk)$/.test(v.special))result.special=v.special;
     return result;
   };
   const isDefault = value => [fallback,previousFallback,oldFallback].some(v=>JSON.stringify(norm(value))===JSON.stringify(norm(v)));
@@ -79,7 +81,8 @@
     const side = dir === 'left' || dir === 'right', back = dir === 'up', flip = dir === 'right';
     const C = {
       skin: v.skin, skinL: shade(v.skin, .14), skinD: shade(v.skin, -.20),
-      hair: v.hairColor, hairL: shade(v.hairColor, .22), hairD: shade(v.hairColor, -.34),
+      hair: v.hairColor, hairXL: shade(v.hairColor, .42), hairL: shade(v.hairColor, .22),
+      hairM: shade(v.hairColor, -.15), hairD: shade(v.hairColor, -.34),
       coat: v.cloth, coatL: shade(v.cloth, .20), coatD: shade(v.cloth, -.26),
       pant: v.pants, pantL: shade(v.pants, .18), pantD: shade(v.pants, -.23),
       shoe: '#26282e', shoeL: '#454a54', eye: v.eyeColor,
@@ -88,15 +91,15 @@
     };
     function px(x, y, w, h, col) { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(flip ? 18 - x - w : x, y, w, h) } }
     function pxr(x, y, w, h, col) { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(x, y, w, h) } }
-    const cx = 9, HW = 7, H2 = 3, HH = 6, FACE = 4, SHOE_TOP = 25;
+    const cx = 9, HW = 10, H2 = 5, HH = 9, FACE = 4, SHOE_TOP = 25;
     const F = crouched ? { m: 0, fl: 0, spread: 0, bob: 0, sw: 0 } : (GAIT[step] || GAIT[4]);
     // Walking is carried by feet and arms. Moving the whole head by one source
     // pixel becomes a three-pixel jolt in close view and shakes the name tag.
     const b = step < 4 ? 0 : F.bob;
-    const TOP = crouched ? 10 : 1, TORSO = crouched ? 4 : 9;
+    const TOP = crouched ? 8 : 1, TORSO = crouched ? 4 : 7;
     const HY = TOP + b, ty = TOP + HH + 1 + b, ly = TOP + HH + 1 + TORSO + b;
-    const KNEE = crouched ? 23 : 21, ARMR = crouched ? 4 : 6;
-    const EY = HY + 4; // Leave a full forehead row between the fringe and the upper eye pixel.
+    const KNEE = crouched ? 23 : 21, ARMR = crouched ? 4 : 5;
+    const EY = HY + 6; // 眼睛下沿离脸的下边界只留 1 行（参考图就是这样），上排睫毛在第 6 行
 
     /* ---------- 躯干：肩宽 9 → 腰宽 7 → 衣摆压实腰线（逐格照搬 buildChar 的 torso） ---------- */
     function torsoFront() {
@@ -205,57 +208,104 @@
           而且眼镜上沿（中性灰）和它亮度几乎一样，一戴眼镜圆眼就糊回豆豆眼。
           圆眼靠**高度**赢，不靠高光。 */
     function eyesFront() {
-      if (v.eye === 'dot') { px(EYE_CORE[0], EY, 1, 1, C.eye); px(EYE_CORE[1], EY, 1, 1, C.eye); return }
-      if (v.eye === 'narrow') {
-        /* 整条 2 列 × 1 行**全用瞳孔实色**：左眼从 x7 往里长到 x8，右眼从 x11 往里长到 x10，
-           两半仍关于 x9 镜像（中间只剩 x9 一列鼻梁，眼镜那格正好压在下面）。
-           ⚠️ 试过把朝外那一格压成 mix(瞳孔,肤色,45%) 做"眼尾渐隐"：18×30 上那格既不象
-              瞳孔也不象皮肤，读起来是眼角蹭了块灰 ⇒ 整张脸显脏。细眼靠**宽度**赢，不靠渐隐。 */
-        px(EYE_CORE[0], EY, 2, 1, C.eye); px(EYE_CORE[1] - 1, EY, 2, 1, C.eye);
-        return
-      }
-      px(EYE_CORE[0], EY, 1, 1, C.eye); px(EYE_CORE[1], EY, 1, 1, C.eye)   // 圆眼瞳孔：与豆豆眼同两列
+      /* 九张参考的统一画法：每只眼 2×2 共四个色块，**四个块全是眼睛，没有眉毛**。
+         上排两格＝虹膜；下排外侧＝纯白高光，下排内侧＝压暗一档的虹膜（瞳孔）。
+         左眼左下白、右眼右下白；两眼之间隔 2 格，中间正好是一块 2×2 皮肤。 */
+      const L = cx - 3, R = cx + 1;
+      const hi = shade(C.eye, .18), lo = shade(C.eye, -.22);
+      px(L, EY, 1, 1, hi); px(L + 1, EY, 1, 1, C.eye);
+      px(L, EY + 1, 1, 1, '#ffffff'); px(L + 1, EY + 1, 1, 1, lo);
+      px(R, EY, 1, 1, C.eye); px(R + 1, EY, 1, 1, hi);
+      px(R, EY + 1, 1, 1, lo); px(R + 1, EY + 1, 1, 1, '#ffffff');
     }
-    function eyesTop() {
-      if (v.eye !== 'round' || back) return
-      if (side) { px(cx - 2, EY - 1, 1, 1, C.eye); return }
-      px(EYE_CORE[0], EY - 1, 1, 1, C.eye); px(EYE_CORE[1], EY - 1, 1, 1, C.eye)
+    function eyesSide() {
+      /* 侧视只有一只 2×2 眼；前侧下角白，后侧下角瞳孔，上排两格虹膜。 */
+      const L = cx - 3, hi = shade(C.eye, .18), lo = shade(C.eye, -.22);
+      px(L, EY, 1, 1, hi); px(L + 1, EY, 1, 1, C.eye);
+      px(L, EY + 1, 1, 1, '#ffffff'); px(L + 1, EY + 1, 1, 1, lo);
+    }
+    function eyesTop() { /* 2×2 已在 eyesFront/eyesSide 里一次画完 */ }
+    /* 发顶 = 10×4 的方块色块阵（不是一条亮带）：4 档明暗，
+       左上受光、右下压暗，中间夹几块深色断点 —— 参考图的头发就是这种“块很碎、色很多”的拼法。 */
+    function hairMass(y0) {
+      const T = [C.hairD, C.hairM, C.hair, C.hairL, C.hairXL];
+      /* 头不是纯方块：上面两行比下面窄 2 格（左右各缩 1 格），到第 2 行再向外踏出 1 格。
+         先用 2×2 的大色块铺，再点几笔 1×2 挑染，保持“大块明暗 + 少量碎块”。 */
+      const top = [4, 3, 3, 2];                                 // 上面 8 格（x=cx-3..cx+4）
+      const low = [3, 2, 1, 2, 0];                              // 下面 10 格（x=cx-5..cx+4）
+      for (let pc = 0; pc < 4; pc++) px(cx - 4 + pc * 2, y0, 2, 2, T[top[pc]]);
+      for (let pc = 0; pc < 5; pc++) px(cx - H2 + pc * 2, y0 + 2, 2, 2, T[low[pc]]);
+      px(cx - 2, y0 + 1, 1, 1, T[4]);                           // 顶部高光
+      px(cx + 2, y0, 1, 1, T[3]);
+      px(cx - H2 + 1, y0 + 3, 1, 1, T[0]);                      // 左下压暗
+      px(cx + H2 - 2, y0 + 2, 1, 2, T[0]);                      // 右侧压暗
     }
     function headFront() {
-      px(cx - H2 + 1, HY, HW - 2, 1, C.hairL);                 // 发顶受光（顶光层）
-      px(cx - H2, HY + 1, HW, 1, C.hair);
-      px(cx - H2, HY + 2, HW, FACE, C.skin);                   // 脸
-      px(cx - H2, HY + 2, 1, FACE, C.skinL);                   // 左颊受光（光自左上）
-      px(cx + H2, HY + 2, 1, FACE, C.skinD);                   // 右颊背光
+      /* 头是上窄下宽的块：顶部 8 格，第 2 行踏出到 10 格；下部再往脖子收。
+         第 4 行整条刘海（故意留 2 格脸色的缺口，做非齐刘海）；
+         第 5 行整条刘海贴住眼睛；第 6..7 行 2×2 眼；第 8 行下巴；第 9 行脖子。
+         眼距是皮肤，但它上面第 5 行是头发，不会连成一条“鼻子”。 */
+      hairMass(HY);
+      px(cx - H2 + 1, HY + 4, HW - 2, 4, C.skin);               // 脸 x=5..12，第 4..7 行
+      px(cx - H2, HY + 4, 1, 4, C.hairL);                       // 左鬓发（第 4..7 行）
+      px(cx - H2, HY + 6, 1, 1, C.hairM);
+      px(cx + H2 - 1, HY + 4, 1, 4, C.hairD);                   // 右鬓发（第 4..7 行）
+      px(cx - H2 + 1, HY + 6, 1, 1, C.skinL);                   // 左脸受光（只到眼下）
+      px(cx + H2 - 2, HY + 6, 1, 1, C.skinD);                   // 右脸背光
+      px(cx - H2 + 1, HY + 8, HW - 2, 1, C.skin);               // 下巴整条 8 格：脸一直到底
+      px(cx - 2, HY + 9, 4, 1, C.skinD);                        // 脖子 x=7..10，发梢用 1.4 倍大块单独叠
+      px(cx - H2, HY + 4, HW, 1, C.hair);                       // 第 4 行：整条刘海
+      px(cx - H2, HY + 4, 2, 1, C.hairL);
+      px(cx - H2 + 3, HY + 4, 2, 1, C.hairL);
+      px(cx + 1, HY + 4, 2, 1, C.hairM);
+      px(cx + H2 - 1, HY + 4, 1, 1, C.hairD);
+      px(cx - H2, HY + 5, HW, 1, C.hair);                       // 第 5 行：整条刘海，紧贴眼睛
+      px(cx - H2, HY + 5, 2, 1, C.hairM);
+      px(cx - H2 + 2, HY + 5, 2, 1, C.hairL);
+      px(cx - 1, HY + 5, 2, 1, C.hairM);
+      px(cx + 1, HY + 5, 2, 1, C.hair);
+      px(cx + H2 - 2, HY + 5, 2, 1, C.hairD);
+      /* 眼睛正上方那一格：浅黑眉块和头发块交替。左眼上方 x=6 发、x=7 眉；右眼 x=10 眉、x=11 发。 */
+      px(cx - 2, HY + 5, 1, 1, '#4a4650');
+      px(cx + 1, HY + 5, 1, 1, '#4a4650');
+      px(cx - 3, HY + 5, 1, 1, C.skin);                         // 非齐刘海：左眼外上方空 1 格脸色
       eyesFront();
-      eyesTop();
-      px(cx - H2, EY + 1, 1, 1, shade(C.skin, -.08));            // warm cheek shadows
-      px(cx + H2, EY + 1, 1, 1, shade(C.skin, -.08));
-      px(cx - 1, HY + FACE + 1, 3, 1, shade(C.skinD, -.28)); // Mouth stays below every eye style.
-      px(cx - H2 + 1, HY + FACE + 2, HW - 2, 1, C.skinD);
+      // 轻柔的腮红和短笑容随头部起伏，保留眼睛与发型的原有轮廓。
+      const cheek = shade(C.skin, -.10);
+      px(cx - H2 + 1, HY + 8, 1, 1, cheek);
+      px(cx + H2 - 2, HY + 8, 1, 1, cheek);
+      px(cx - 1, HY + 8, 2, 1, shade(C.skin, -.35));
     }
     function headBack() {
-      px(cx - H2 + 1, HY, HW - 2, 1, C.hairL);
-      px(cx - H2, HY + 1, HW, 1, C.hair);
-      px(cx - H2, HY + 2, HW, HH - 1, C.hair);                 // 后脑整片是发
-      px(cx - H2, HY + 1, 1, HH - 1, C.hairL);
-      px(cx + H2, HY + 1, 1, HH - 1, C.hairD);
-      px(cx - 1, HY + 2, 2, 1, shade(C.hair, .2));             // 发旋小高光（不是横贯亮带）
+      hairMass(HY);
+      px(cx - H2, HY + 4, HW, 4, C.hair);                       // 第 4..7 行：10 格宽
+      px(cx - H2, HY + 4, 1, 4, C.hairL);
+      px(cx + H2 - 1, HY + 4, 1, 4, C.hairD);
+      px(cx - 2, HY + 5, 3, 1, C.hairM);                        // 后脑暗块
+      px(cx - 1, HY + 6, 2, 1, C.hairL);                        // 发旋小高光
+      px(cx - H2 + 1, HY + 8, HW - 2, 1, C.hair);               // 第 8 行：8 格，收到脖子
+      px(cx - H2 + 1, HY + 8, 1, 1, C.hairL);
+      px(cx + H2 - 2, HY + 8, 1, 1, C.hairD);
+      px(cx - 2, HY + 9, 4, 1, C.skinD);                        // 脖子 x=7..10，发梢用 1.4 倍大块单独叠
     }
     function headSide() {
-      px(cx - H2 + 1, HY, HW - 2, 1, C.hairL);
-      px(cx - H2, HY + 1, HW, 1, C.hair);
-      px(cx - H2, HY + 2, HW, HH - 2, C.skin);
-      px(cx + 1, HY + 2, 3, HH - 1, C.hair);                   // 后脑
-      px(cx + H2, HY + 2, 1, HH - 1, C.hairD);
-      px(cx - H2, HY + 2, H2 + 1, 1, C.hair);                  // 刘海压额（额头有台阶）
-      /* 侧视只有靠近镜头这一只眼（x7）：细眼朝**后**拖成 2 格实线，与正面同款；
-         圆眼那一行高的差别在 eyesTop() 里补（要压在刘海/镜框之上才看得见）。 */
-      if (v.eye === 'narrow') px(cx - 2, EY, 2, 1, C.eye);
-      else { px(cx - 2, EY, 1, 1, C.eye); eyesTop() }
-      px(cx - H2, EY - 1, 1, 1, C.skinL);                      // 额头受光
-      px(cx - H2, EY + 1, 1, 1, C.skinL);                      // 鼻尖受光（侧脸第二个台阶）
-      px(cx - H2, HY + FACE + 1, 2, 1, C.skinD);              // 下巴
+      hairMass(HY);
+      px(cx - H2, HY + 4, 6, 4, C.skin);                        // 前侧脸第 4..7 行
+      px(cx + 1, HY + 4, H2, 4, C.hair);                        // 后脑第 4..7 行
+      px(cx + 1, HY + 4, 1, 4, C.hairL);
+      px(cx + H2 - 1, HY + 4, 1, 4, C.hairD);
+      px(cx + 3, HY + 5, 2, 1, C.hairM);                        // 后脑中间暗块
+      px(cx - H2, HY + 4, 6, 2, C.hair);                        // 刘海两行压满额头，紧贴眼睛
+      px(cx - H2, HY + 4, 2, 1, C.hairL);
+      px(cx - H2, HY + 5, 2, 1, C.hairM);
+      px(cx - 3, HY + 5, 1, 1, C.skin);                         // 非齐刘海：侧面也空 1 格脸色
+      px(cx - 2, HY + 5, 1, 1, '#4a4650');                      // 眼睛上方一格：眉毛块和头发块交替
+      px(cx - H2, HY + 6, 1, 1, C.skinL);                       // 前脸受光
+      px(cx - H2 + 2, HY + 8, 1, 1, C.skin);                    // 第 8 行：前侧脸（中长发的辫子在脑后，不占这一格）
+      px(cx - 2, HY + 8, 3, 1, C.skin);                         // 第 8 行：脸 x=7..9
+      px(cx + 1, HY + 8, H2 - 1, 1, C.hair);                    // 第 8 行：后脑 3 格
+      px(cx - 2, HY + 9, 4, 1, C.skinD);                        // 脖子 x=7..10，发梢用 1.4 倍大块单独叠
+      eyesSide();
     }
     /* ⚠️ 顺序不能反：先头/躯干再腿，腿压在躯干下沿（反过来衣摆会盖住大腿根）。 */
     if (side) { headSide(); bodySide(); legsSide(); }
@@ -267,15 +317,29 @@
        ⚠️ 四段发型都必须画在描边之前，否则这些 1px 细列拿不到彩色收边，3× 下像两片浮在肩上的色块。
        ⚠️ 侧视只画**后脑那一侧**（画的是朝左的人，后脑恒在 x 较大的一侧）；前面再挂一条
           会盖住五官，那不叫长发，那叫头发糊脸。 */
-    function curtain(len) {
+    /* 中发/长发＝脑后**一根**辫子，中发短、长发长；短发没有。
+       头顶、鬓角、脸型三种发型完全一样，区别只有这条辫子（2026-11-25 用户口径）。
+       背面看是一条 3 格宽的辫子；侧面从脑后垂下；正面从右后侧露 1 格，读得出"有辫子"。 */
+    function braid(len) {
+      const top = HY + 7;                    // 从后脑下部开始垂，不占发顶
       for (let i = 0; i < len; i++) {
         const col = i < len - 2 ? C.hair : C.hairD;
-        px(cx + H2 + 1, HY + 2 + i, 1, 1, col);
-        if (!side) px(cx - H2 - 1, HY + 2 + i, 1, 1, shade(col, .1));
+        if (back) {
+          px(cx - 1, top + i, 3, 1, col);                        // 辫子主体 3 格
+          px(cx - 1, top + i, 1, 1, shade(col, -.18));           // 左缘压暗：读得出是圆柱
+          px(cx + 1, top + i, 1, 1, shade(col, .10));            // 右缘受光
+        } else if (side) {
+          px(cx + H2 + 1, top + i, 2, 1, col);                   // 脑后一条，宽 2 格
+          px(cx + H2 + 2, top + i, 1, 1, col === C.hairD ? C.hairD : shade(col, .10));
+        } else {
+          /* 正面：一根辫子扎在右侧、从耳后垂到肩外（手臂外侧那一列），
+             明暗交替两行一换，读得出是一条辫子而不是一缕头发。 */
+          px(cx + H2 + 2, top + i, 1, 1, i % 2 ? shade(col, -.10) : col);
+        }
       }
     }
-    if (v.hairStyle === 'mid') curtain(5);
-    if (v.hairStyle === 'long') curtain(HH + 3);
+    if (v.hairStyle === 'mid') braid(8);
+    if (v.hairStyle === 'long') braid(14);
     if (v.hairStyle === 'ponytail') {
       /* 马尾扎在脑后 ⇒ 三个视图说的是同一件事：**束根在头顶正中，尾巴往后垂**。
          正面只有束根那一小截 + 脑袋两侧各露 2 格尾巴边（旧代码正面画在 x13，读起来是侧马尾）。 */
@@ -338,7 +402,7 @@
         px(cx + H2, GE, 1, 1, frame);                              // 右外框 x12
          px(cx - 2, GE + 1, 1, 1, frame); px(cx + 2, GE + 1, 1, 1, frame); // 两侧下沿，不压住嘴
       }
-      eyesTop();                    // 圆眼的上排补在镜框之上，否则三档退回两档
+      if (side) eyesSide(); else eyesFront();   // 大眼整只重画在镜框之上，否则上排被镜框盖掉
     }
     if (v.acc === 'cap') {
       /* 帽檐落在发际线那一行（HY+1），**不占额头行 HY+2**：一来帽子上沿本来就该压在头发
@@ -362,20 +426,273 @@
     shadowBlob(g, flip ? cx - 1 : cx, 28, 5, 2, .46, 3);
     return c;
   }
+  /* ---------- 特殊皮肤：小马宝莉（2026-11-25） ----------
+     素材：itch.io「Public Domain Pixel Ponies」(cloudyhorsegames)，作者声明 CC0。
+     四方向走路表只有暮光这一张（32×32 一格，0-3 背/4-7 右/8-11 正/12-15 左）；
+     其它角色是用同一张表按调色板换色套出来的（`pony_assets/make_skins.py`）。
+     ⚠️ 像素画本身是 CC0，但角色形象属于 Hasbro；校园内部非商用可以，
+        公开商业发行前要换掉。 */
+  const PONY_SRC = {
+    pony: '/mp/pony/pony.png',            // 暮光闪闪
+    'pony-pp': '/mp/pony/pony-pp.png',    // 碧琪
+    'pony-aj': '/mp/pony/pony-aj.png',    // 苹果嘉儿
+    'pony-fs': '/mp/pony/pony-fs.png',    // 小蝶
+    'pony-ra': '/mp/pony/pony-ra.png',    // 瑞瑞
+    'pony-rd': '/mp/pony/pony-rd.png',    // 云宝（彩虹鬃毛）
+  };
+  /* 模块一加载就把六张表都请求下来：地图每帧都画，等第一帧用的时候再 new Image 会白一帧。 */
+  const ponyImgs = {};
+  for (const k in PONY_SRC) { const im = new Image(); im.src = PONY_SRC[k]; ponyImgs[k] = im; }
+  function ponyImage(v) { return ponyImgs[v && PONY_SRC[v.special] ? v.special : 'pony']; }
+  /* ---------- 同人 IP：名侦探柯南（GBA 精灵，Silverbolt 提取，署名可用） ----------
+     表 331×428、一帧 33×51：0 行正面 / 1 行背面 / 2 行侧面（**朝左**），每行前 4 格是走路。 */
+  const CONAN_SRC = '/mp/pony/conan-walk.png';
+  const conanImg = new Image(); conanImg.src = CONAN_SRC;
+  const CONAN_ROW = { down: 0, up: 1, left: 2, right: 2 };
+  /* ---------- 同人 IP：蜡笔小新（GBA 精灵，UndeadKoter 提取，要求署名） ----------
+     552×621 紫底表：侧面走路 5 帧（朝左，x 13+i*33 / y 121 / 30×39）、正面站姿（x 13 / y 38 / 34×36）。
+     表里没有背面走路帧，up 与 down 共用正面帧。 */
+  const SHIN_SRC = '/mp/pony/shin.png';
+  const shinImg = new Image(); shinImg.src = SHIN_SRC;
+  /* NES 版（Ora to Poi Poi）的角色表补上了正面走路 4 帧和背面 2 帧：
+     整表右半从 x=132 起、每帧 16×34；小新行 y=18、风间行 y=54。 */
+  const SHIN_NES_SRC = '/mp/pony/shin-nes.png';
+  const shinNesImg = new Image(); shinNesImg.src = SHIN_NES_SRC;
+  function paintShin(dir, step) {
+    const c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(shinImg.complete && shinImg.naturalWidth)) return c;
+    /* 站着不动时用表里的 Stand 正面像（面朝观众，双腿并拢）；
+       走起来才换成侧面走路帧。原表侧面朝左：只有 right/down 镜像。 */
+    if (step >= 4) {
+      g.drawImage(shinImg, 13, 38, 34, 36, 0, 8, 18, 19);
+      return c;
+    }
+    const faceRight = dir === 'right' || dir === 'down';
+    if (faceRight) { g.translate(18, 0); g.scale(-1, 1); }
+    g.drawImage(shinImg, 13 + step * 33, 121, 30, 39, 0, 5, 17, 22);
+    return c;
+  }
+  /* 小新表底部的「Friends (Incomplete)」：正男 / 妮妮 / 阿呆 / 风间，每人只有一张正面像，
+     没有走路帧 —— 移动时按 step 奇偶做左右镜像摆动，读起来像在原地踏。 */
+  const FRIEND_FRAME = { masao: [7, 518], nene: [46, 518], bo: [93, 518], kazama: [128, 518] };
+  function paintFriend(v, dir, step) {
+    const c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    /* 风间在 NES 表里有完整的正面走路 + 背面帧（y=54 那一行）。 */
+    if (v.special === 'kazama') {
+      if (!(shinNesImg.complete && shinNesImg.naturalWidth)) return c;
+      const f = dir === 'up' ? (6 + (step % 2)) : (step >= 4 ? 0 : (step % 4));
+      g.drawImage(shinNesImg, 132 + Math.round(f * 16.5), 54, 16, 34, 2, 0, 14, 30);
+      return c;
+    }
+    if (!(shinImg.complete && shinImg.naturalWidth)) return c;
+    const f = FRIEND_FRAME[v.special];
+    if (!f) return c;
+    const flip = (step < 4 && (step % 2 === 1)) || dir === 'right';
+    if (flip) { g.translate(18, 0); g.scale(-1, 1); }
+    g.drawImage(shinImg, f[0], f[1], 30, 50, 0, 2, 18, 28);
+    return c;
+  }
+  /* ---------- 同人行走图：毛利兰 / 灰原哀（RMXP 格式，Project1 论坛同人） ----------
+     128×192、一帧 32×48、4 列 4 行；行序 0 下 / 1 左 / 2 右 / 3 上，第 2 帧是站立。 */
+  /* 小猪佩奇（2026-11-26）：40×48 一格，4 行（下/左/右/上）× 3 帧，走路靠脚部错位。 */
+  const PEPPA_SRC = '/mp/pony/peppa.png?v=kz7';   // 换图必须换版本号（静态资源 7 天缓存）
+  const peppaImg = new Image(); peppaImg.src = PEPPA_SRC;
+  /* 风间·高清（2026-11-27）：40×48 一格，4 行（下/左/右/上）× 3 帧。 */
+  const KZ2_SRC = '/mp/pony/kazama2.png?v=kz7';
+  const kz2Img = new Image(); kz2Img.src = KZ2_SRC;
+  const KZ2_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  function paintKazama2(dir, step) {
+    const c = document.createElement('canvas'); c.width = 36; c.height = 44;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(kz2Img.complete && kz2Img.naturalWidth)) return c;
+    const row = KZ2_ROW[dir] === undefined ? 0 : KZ2_ROW[dir];
+    const col = step >= 4 ? 0 : (step % 3);
+    g.drawImage(kz2Img, col * 72, row * 88, 72, 88, 0, 0, 36, 44);
+    return c;
+  }
+  const PEPPA_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  /* 《内科学》教材拟人化（2026-11-27）：56×72 一格，画布直接用 28×36（比普通角色大一圈，
+     书封面的色块和书名区才放得下）。地图那边的 ax/ay 改成按图片尺寸算，见 live_map.html。 */
+  const NK_SRC = '/mp/pony/nk.png?v=kz6';
+  const nkImg = new Image(); nkImg.src = NK_SRC;
+  function paintNk(dir, step) {
+    const c = document.createElement('canvas'); c.width = 36; c.height = 44;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(nkImg.complete && nkImg.naturalWidth)) return c;
+    const row = { down: 0, left: 1, right: 2, up: 3 }[dir] === undefined ? 0 : { down: 0, left: 1, right: 2, up: 3 }[dir];
+    const col = step >= 4 ? 0 : (step % 3);
+    g.drawImage(nkImg, col * 72, row * 88, 72, 88, 0, 0, 36, 44);   // 0.5 倍整数缩放
+    return c;
+  }
+  /* 新版小新 / 小爱（2026-11-27）：同一套 36×44 × 3 帧的精灵表。 */
+  const SHIN2_SRC = '/mp/pony/shin2.png?v=kz7';
+  const shin2Img = new Image(); shin2Img.src = SHIN2_SRC;
+  const AIAI_SRC = '/mp/pony/aiai.png?v=kz7';
+  const aiaiImg = new Image(); aiaiImg.src = AIAI_SRC;
+  const SHEET_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  function paintSheet(img, dir, step) {
+    const c = document.createElement('canvas'); c.width = 36; c.height = 44;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(img.complete && img.naturalWidth)) return c;
+    const row = SHEET_ROW[dir] === undefined ? 0 : SHEET_ROW[dir];
+    const col = step >= 4 ? 0 : (step % 3);
+    g.drawImage(img, col * 72, row * 88, 72, 88, 0, 0, 36, 44);
+    return c;
+  }
+  function paintPeppa(dir, step) {
+    const c = document.createElement('canvas'); c.width = 36; c.height = 44;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(peppaImg.complete && peppaImg.naturalWidth)) return c;
+    const row = PEPPA_ROW[dir] === undefined ? 0 : PEPPA_ROW[dir];
+    const col = step >= 4 ? 0 : (step % 3);
+    g.drawImage(peppaImg, col * 72, row * 88, 72, 88, 0, 0, 36, 44);   // 0.5 倍整数缩放
+    return c;
+  }
+  const RMXP_SRC = { ran: '/mp/pony/ran.png', ai: '/mp/pony/ai.png', conan2: '/mp/pony/conan2.png' };
+  const rmxpImgs = {};
+  for (const k in RMXP_SRC) { const im = new Image(); im.src = RMXP_SRC[k]; rmxpImgs[k] = im; }
+  const RMXP_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  function paintRmxp(v, dir, step) {
+    const c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    const img = rmxpImgs[v.special];
+    if (img && img.complete && img.naturalWidth) {
+      const row = RMXP_ROW[dir] === undefined ? 0 : RMXP_ROW[dir];
+      const col = step >= 4 ? 1 : (step % 4);
+      g.drawImage(img, col * 32, row * 48, 32, 48, 0, 0, 18, 27);
+    }
+    return c;
+  }
+  function paintConan(dir, step) {
+    const c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (!(conanImg.complete && conanImg.naturalWidth)) return c;
+    const row = CONAN_ROW[dir] === undefined ? 0 : CONAN_ROW[dir];
+    const col = step >= 4 ? 0 : (step % 4);
+    if (dir === 'right') { g.translate(18, 0); g.scale(-1, 1); }  // 表里侧面朝左，右向镜像
+    g.drawImage(conanImg, col * 33, row * 51, 33, 51, 0, 0, 18, 28);
+    return c;
+  }
+  /* ⚠️ 表是 32×32 一格（16 列 × 2 行）：0-3 背面、4-7 右、8-11 正面、12-15 左。
+     文件名里的 "16x16" 指游戏内用的尺寸，不是格子尺寸——按 16 切会得到半匹马。 */
+  const PONY_DIR = { up: 0, right: 4, down: 8, left: 12 };
+  function ponyFrame(dir, step) {
+    const d = PONY_DIR[dir] ?? 8;
+    const f = step >= 4 ? 0 : (step % 4);
+    return [d + f, 0];
+  }
+  function paintPony(look, dir, step) {
+    const v = norm(look);
+    const c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    const img = ponyImage(v);
+    if (img.complete && img.naturalWidth) {
+      const [col, row] = ponyFrame(dir, step);
+      g.drawImage(img, col * 32, row * 32, 32, 32, 1, 11, 16, 16);
+    }
+    return c;
+  }
   function sprite(look,dir='down',step=4) {
-    const v=norm(look), k=JSON.stringify(v)+'|'+dir+'|'+step;
+    const v=norm(look);
+    if (v.special === 'nk') {
+      const k = 'nk|' + dir + '|' + step;
+      if (!(nkImg.complete && nkImg.naturalWidth)) return paintNk(dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintNk(dir, step)); }
+      return cache.get(k);
+    }
+    if (v.special === 'shin2' || v.special === 'aiai') {
+      const img = v.special === 'shin2' ? shin2Img : aiaiImg;
+      const k = 'sheet|' + v.special + '|' + dir + '|' + step;
+      if (!(img.complete && img.naturalWidth)) return paintSheet(img, dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintSheet(img, dir, step)); }
+      return cache.get(k);
+    }
+    if (v.special === 'kazama2') {
+      const k = 'kz2|' + dir + '|' + step;
+      if (!(kz2Img.complete && kz2Img.naturalWidth)) return paintKazama2(dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintKazama2(dir, step)); }
+      return cache.get(k);
+    }
+    if (v.special === 'peppa') {
+      const k = 'peppa|' + dir + '|' + step;
+      if (!(peppaImg.complete && peppaImg.naturalWidth)) return paintPeppa(dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintPeppa(dir, step)); }
+      return cache.get(k);
+    }
+    if (FRIEND_FRAME[v.special]) {
+      const k = 'friend|' + v.special + '|' + dir + '|' + step;
+      if (!(shinImg.complete && shinImg.naturalWidth)) return paintFriend(v, dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintFriend(v, dir, step)); }
+      return cache.get(k);
+    }
+    if (v.special === 'shin') {
+      const k = 'shin|' + dir + '|' + step;
+      if (!(shinImg.complete && shinImg.naturalWidth)) return paintShin(dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintShin(dir, step)); }
+      return cache.get(k);
+    }
+    if (rmxpImgs[v.special]) {
+      const img = rmxpImgs[v.special];
+      if (!(img && img.complete && img.naturalWidth)) return paintRmxp(v, dir, step);
+      const k = 'rmxp|' + v.special + '|' + dir + '|' + step;
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintRmxp(v, dir, step)); }
+      return cache.get(k);
+    }
+    if (v.special === 'conan') {
+      const k = 'conan|' + dir + '|' + step;
+      if (!(conanImg.complete && conanImg.naturalWidth)) return paintConan(dir, step);
+      if (!cache.has(k)) { if (cache.size > 768) cache.clear(); cache.set(k, paintConan(dir, step)); }
+      return cache.get(k);
+    }
+    if ((v.special && v.special.startsWith('pony'))) {
+      const img=ponyImage(v);
+      if (!(img.complete && img.naturalWidth)) return paintPony(v,dir,step);   // 图没到：先给空帧、不进缓存
+      const k='pony|'+v.special+'|'+dir+'|'+step;
+      if (!cache.has(k)) {if(cache.size>768)cache.clear();cache.set(k,paintPony(v,dir,step))}
+      return cache.get(k);
+    }
+    const k=JSON.stringify(v)+'|'+dir+'|'+step;
     if (!cache.has(k)) {if(cache.size>768)cache.clear();cache.set(k,paint(v,dir,step,false,''))}
     return cache.get(k);
   }
   function crouch(look,dir='down',pose='pet',frame=0) {
-    const v=norm(look), k=JSON.stringify(v)+'|c|'+dir+'|'+pose+'|'+frame;
+    const v=norm(look);
+    if (v.special === 'nk' || v.special === 'shin2' || v.special === 'aiai' || v.special === 'kazama2' || v.special === 'peppa' || v.special === 'conan' || v.special === 'shin' || FRIEND_FRAME[v.special] || rmxpImgs[v.special] || (v.special && v.special.startsWith('pony'))) return sprite(v,dir,4);
+    const k=JSON.stringify(v)+'|c|'+dir+'|'+pose+'|'+frame;
     if (!cache.has(k)) {if(cache.size>768)cache.clear();cache.set(k,paint(v,dir,frame,true,pose))}
     return cache.get(k);
   }
   function avatar(look) {
+    const v=norm(look);
     const c=document.createElement('canvas');c.width=c.height=24;
     const g=c.getContext('2d');g.imageSmoothingEnabled=false;
-    g.drawImage(sprite(look,'down',4),3,0,12,12,0,0,24,24);
+    if (FRIEND_FRAME[v.special]) {
+      const f = FRIEND_FRAME[v.special];
+      if (shinImg.complete && shinImg.naturalWidth) g.drawImage(shinImg, f[0], f[1], 30, 50, 0, 0, 24, 24);
+      return c;
+    }
+    if (v.special === 'shin') {
+      if (shinImg.complete && shinImg.naturalWidth) g.drawImage(shinImg, 13, 38, 34, 36, 0, 0, 24, 24);
+      return c;
+    }
+    if (rmxpImgs[v.special]) {
+      const im = rmxpImgs[v.special];
+      if (im && im.complete && im.naturalWidth) g.drawImage(im, 0, 0, 32, 48, 0, 0, 24, 24);
+      return c;
+    }
+    if (v.special === 'conan') {
+      if (conanImg.complete && conanImg.naturalWidth) g.drawImage(conanImg, 0, 0, 33, 51, 0, 0, 24, 24);
+      return c;
+    }
+    if ((v.special && v.special.startsWith('pony'))) {
+      const img=ponyImage(v);
+      if (img.complete && img.naturalWidth) g.drawImage(img, 8*32, 0, 32, 32, 0, 0, 24, 24);
+      return c;
+    }
+    const src=displayFace(look,10);
+    g.drawImage(src,0,0,src.width,src.height,0,0,24,24);
     return c;
   }
   function portrait(look) {
@@ -385,9 +702,55 @@
     g.fillStyle='#304b50';g.fillRect(5,5,86,86);
     g.fillStyle='#88c8ad';g.fillRect(9,9,78,78);
     g.fillStyle='#496c5f';g.fillRect(9,70,78,17);
-    g.drawImage(sprite(look,'down',4),0,0,18,28,21,4,54,84);
+    const src=displaySprite(look,'down',4,5);
+    g.drawImage(src,0,0,src.width,src.height,21,4,54,84);
     g.fillStyle='#e9d9a5';g.fillRect(4,4,88,2);g.fillRect(4,90,88,2);
     g.fillRect(4,4,2,88);g.fillRect(90,4,2,88);
+    return c;
+  }
+  /* 发梢不再单独叠 1.4 格大块：中发/长发的发尾已经画在辫子末端。
+     保留 drawTips 这个空函数，地图/lobby 原有的调用点不用改。 */
+  function drawTips() {}
+  function displaySprite(look, dir='down', step=4, scale=10) {
+    const src = sprite(look, dir, step);
+    const c = document.createElement('canvas');
+    c.width = 18 * scale; c.height = 30 * scale;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0, c.width, c.height);
+    drawTips(g, look, 0, 0, scale);
+    return c;
+  }
+  function displayFace(look, scale=10) {
+    const v = norm(look);
+    const c = document.createElement('canvas');
+    c.width = 10 * scale; c.height = 10 * scale;
+    const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+    if (FRIEND_FRAME[v.special]) {
+      const f = FRIEND_FRAME[v.special];
+      if (shinImg.complete && shinImg.naturalWidth) g.drawImage(shinImg, f[0], f[1], 30, 50, 0, 0, c.width, c.height);
+      return c;
+    }
+    if (v.special === 'shin') {
+      if (shinImg.complete && shinImg.naturalWidth) g.drawImage(shinImg, 13, 38, 34, 36, 0, 0, c.width, c.height);
+      return c;
+    }
+    if (rmxpImgs[v.special]) {
+      const im = rmxpImgs[v.special];
+      if (im && im.complete && im.naturalWidth) g.drawImage(im, 0, 0, 32, 48, 0, 0, c.width, c.height);
+      return c;
+    }
+    if (v.special === 'conan') {
+      if (conanImg.complete && conanImg.naturalWidth) g.drawImage(conanImg, 0, 0, 33, 51, 0, 0, c.width, c.height);
+      return c;
+    }
+    if ((v.special && v.special.startsWith('pony'))) {
+      const img = ponyImage(v);
+      if (img.complete && img.naturalWidth) g.drawImage(img, 8*32, 0, 32, 32, 0, 0, c.width, c.height);
+      return c;
+    }
+    const src = sprite(look, 'down', 4);
+    g.drawImage(src, 4, 1, 10, 10, 0, 0, c.width, c.height);
+    drawTips(g, look, -4 * scale, -1 * scale, scale);
     return c;
   }
   function sample(data,x1,y1,x2,y2,filter) {
@@ -586,5 +949,5 @@
     const paintedSkin=[skin[0]+35,skin[1]+22,skin[2]+5];
     return {...fallback,skin:hex(paintedSkin),hairColor:hairHex,...shirt,pants:hex(pantsRgb),hairStyle,acc:glassesRows>=2?'glasses':'none',accColor:glassesRows>=2?'#777a83':fallback.accColor};
   }
-  window.MPLook={fallback,norm,isDefault,sprite,crouch,avatar,portrait,fromPhoto};
+  window.MPLook={fallback,norm,isDefault,sprite,crouch,avatar,portrait,fromPhoto,displaySprite,displayFace,drawTips};
 })();

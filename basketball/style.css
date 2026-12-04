@@ -1,0 +1,109 @@
+:root {
+  --ink: #20262f;
+  --cream: #e9e5d8;
+  --yellow: #ffd76e;
+  --sky: #9fb4d0;
+  --brick: #c0392b;
+  --blue: #4874cb;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #171c24;
+  font-family: "Courier New", "Noto Sans Mono CJK SC", monospace;
+  user-select: none;
+}
+body { display: flex; align-items: center; justify-content: center; }
+#game {
+  width: min(100vw, 177.78vh); height: min(100vh, 56.25vw);
+  display: block; image-rendering: pixelated; background: #171c24;
+}
+.overlay {
+  position: fixed; inset: 0; z-index: 10;
+  background: rgba(23, 28, 36, 0.82);
+  display: flex; align-items: center; justify-content: center;
+}
+.overlay.hidden { display: none; }
+.panel {
+  background: #243b2e; color: var(--cream);
+  border: 8px solid #5a4230;
+  box-shadow: inset 0 0 0 3px #7a5a3a, 10px 10px 0 #0d1116;
+  padding: 24px 30px; min-width: min(560px, 88vw);
+  text-align: center;
+}
+.panel h1 { margin: 0 0 6px; color: var(--yellow); font-size: 30px; letter-spacing: 3px; }
+.panel .sub { color: #d8e3d8; font-size: 13px; line-height: 1.7; margin: 6px 0 16px; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-bottom: 16px; font-size: 13px; color: #d8e3d8; }
+.keys b { color: var(--yellow); }
+.diff { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+button.px {
+  font-family: inherit; font-size: 14px; font-weight: bold;
+  color: var(--ink); background: var(--cream);
+  border: 3px solid var(--ink); box-shadow: 4px 4px 0 #0d1116;
+  padding: 7px 14px; cursor: pointer; letter-spacing: 1px;
+}
+button.px:hover { background: var(--yellow); }
+button.px:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #0d1116; }
+button.px.sel { background: var(--yellow); }
+button.px.primary { background: var(--yellow); }
+button.px.big { font-size: 17px; padding: 12px 24px; }
+button.px.small { font-size: 12px; padding: 4px 10px; box-shadow: 2px 2px 0 #0d1116; margin-top: 14px; }
+.resActions { display: flex; gap: 12px; justify-content: center; margin-top: 10px; }
+.toast {
+  position: fixed; left: 50%; bottom: 16%; transform: translateX(-50%);
+  background: var(--ink); color: var(--yellow); border: 3px solid var(--yellow);
+  padding: 8px 18px; font-size: 16px; z-index: 20; opacity: 0;
+  transition: opacity 120ms steps(2); pointer-events: none; text-align: center;
+}
+.toast.show { opacity: 1; }
+
+/* 常驻按键条 / 详细说明 */
+#helpBar {
+  position: fixed; left: 10px; bottom: 10px; z-index: 5;
+  background: rgba(16, 22, 28, 0.86); color: #d8e3d8;
+  border: 2px solid #39404d; padding: 6px 10px;
+  font-size: 12px; letter-spacing: 0.5px; pointer-events: none;
+}
+#helpBar b { color: var(--yellow); }
+.helpPanel { min-width: min(620px, 92vw); }
+.helpGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 14px 0; text-align: left; }
+.helpGrid div { background: rgba(20, 30, 24, 0.55); border: 1px solid rgba(255, 215, 110, 0.25); padding: 8px 10px; }
+.helpGrid b { display: block; color: var(--yellow); font-size: 13px; margin-bottom: 2px; }
+.helpGrid span { font-size: 12px; color: #d8e3d8; line-height: 1.5; }
+.rule { font-size: 12px; color: #d8e3d8; line-height: 1.7; text-align: left; margin: 0 0 16px; }
+
+/* ── 联机房间 ── */
+.netBox { display: flex; gap: 10px; justify-content: center; margin: 14px 0; flex-wrap: wrap; }
+input.px {
+  font-family: inherit; font-size: 14px; padding: 8px 10px;
+  border: 3px solid var(--ink); background: #fffdf5; width: 160px; outline: none;
+}
+input.px:focus { background: #fff7d8; }
+.lobbyHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lobbyHead h1 { margin: 0; }
+.seatRow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0; }
+.seatCard { background: rgba(20, 30, 24, 0.55); border: 2px solid rgba(255, 215, 110, 0.35); padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+.seatCard b { color: var(--yellow); font-size: 12px; }
+.seatCard span { font-size: 16px; font-weight: bold; color: #f6f1e2; }
+.roomRows { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; max-height: 300px; overflow: auto; }
+.roomRow { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 10px; align-items: center; width: 100%; text-align: left; background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 #0d1116; padding: 9px 12px; font-family: inherit; font-size: 14px; cursor: pointer; }
+.roomRow:hover { background: var(--yellow); }
+.roomRow b { color: #4874cb; }
+.roomRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roomRow em { font-style: normal; color: #6b7280; }
+
+/* Dedicated thumb controls; keep the court and score information unobstructed. */
+.campus-touch-controls[hidden]{display:none!important}
+.campus-touch-controls{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:6;display:flex;justify-content:space-between;gap:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+.campus-touch-controls .touch-group{display:flex;gap:6px}
+.campus-touch-controls button{min-width:48px;min-height:54px;padding:6px;border:2px solid #ffd76e;border-radius:8px;background:#172436;color:#fff1c5;font:700 13px/1.2 system-ui,sans-serif;touch-action:none;-webkit-touch-callout:none}
+.campus-touch-controls button.pressed{background:#ffd76e;color:#172436}
+.campus-touch-controls button:focus-visible{outline:2px solid white;outline-offset:2px}
+.campus-touch-controls .touch-note{position:absolute;left:0;right:0;bottom:calc(100% + 5px);font:12px/1.4 system-ui,sans-serif;text-align:center;color:#f5f1e8;pointer-events:none}
+
+@media (any-pointer:coarse),(max-width:900px){
+  body{padding-bottom:calc(108px + env(safe-area-inset-bottom))}
+  #game{width:min(100vw,calc((100dvh - 116px) * 1.77778));height:auto;aspect-ratio:16/9}
+  #helpBar{display:none}
+  .overlay{overflow-y:auto;padding:12px}
+  .panel{min-width:0;width:min(620px,100%);padding:18px 12px}
+}

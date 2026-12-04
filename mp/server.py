@@ -63,9 +63,10 @@ XBG_PORT = int(os.environ.get("XBG_PORT", "8010"))
 LD_PORT = int(os.environ.get("LD_PORT", "8000"))
 AGENT_PORT = int(os.environ.get("AGENT_PORT", "8081"))
 AGENT_WEB_PORT = int(os.environ.get("AGENT_WEB_PORT", "3001"))
-DEFAULT_LOOK = {"skin": "#e0ae87", "faceShape": "round", "hairStyle": "short", "hairColor": "#3c291f", "eye": "round", "eyeColor": "#238d9a", "mouth": "soft", "cloth": "#f1f0ea", "clothAlt": "#293944", "clothPattern": "stripe", "pants": "#3d5274", "acc": "none", "accColor": "#b67a56", "packColor": "#b4552f"}
+DEFAULT_LOOK = {"special": "", "skin": "#e0ae87", "faceShape": "round", "hairStyle": "short", "hairColor": "#3c291f", "eye": "round", "eyeColor": "#238d9a", "mouth": "soft", "cloth": "#f1f0ea", "clothAlt": "#293944", "clothPattern": "stripe", "pants": "#3d5274", "acc": "none", "accColor": "#b67a56", "packColor": "#b4552f"}
 LOOK_COLORS = ("skin", "hairColor", "eyeColor", "cloth", "clothAlt", "pants", "accColor", "packColor")
-LOOK_CHOICES = {"faceShape": ("square", "round"), "hairStyle": ("short", "mid", "long", "ponytail", "bun", "twintails"), "eye": ("round", "narrow", "dot"), "mouth": ("soft", "smile"), "acc": ("none", "glasses", "cap", "scarf"), "clothPattern": ("solid", "stripe")}
+# special：特殊成品皮肤（2026-11-25）。选了它就不再吃发型/颜色这些配方，只画成品精灵。
+LOOK_CHOICES = {"special": ("", "pony", "pony-pp", "pony-aj", "pony-fs", "pony-ra", "pony-rd", "conan", "conan2", "ran", "ai", "shin", "masao", "nene", "bo", "kazama", "peppa", "kazama2", "shin2", "aiai", "nk"), "faceShape": ("square", "round"), "hairStyle": ("short", "mid", "long", "ponytail", "bun", "twintails"), "eye": ("round", "narrow", "dot"), "mouth": ("soft", "smile"), "acc": ("none", "glasses", "cap", "scarf"), "clothPattern": ("solid", "stripe")}
 DEFAULT_VISIBILITY = {"bio": True, "college": True, "grade": True, "tags": True}
 
 # --- 真实天气：北京市海淀区 ------------------------------------------------
@@ -202,7 +203,7 @@ CAMPUS_COLLEGES = (
     "网络空间安全学院（国家保密学院）", "詹天佑学院（智慧交通未来技术学院）",
     "国家卓越工程师学院", "威海国际学院", "国际教育学院", "体育学院",
 )
-SCENES = {"out", "center", "yifu"}
+SCENES = {"out", "center", "yifu", "story"}
 NPC_PORTS = {"xbg": XBG_PORT, "ld": LD_PORT, "cmr": CMR_PORT, "agent": AGENT_PORT}
 PROXY_PREFIXES = (("/xbg", XBG_PORT), ("/ld", LD_PORT), ("/cmr", CMR_PORT),
                   ("/api/", AGENT_PORT), ("/algo", AGENT_WEB_PORT),
@@ -224,6 +225,7 @@ with lock:
     CREATE TABLE IF NOT EXISTS mp_token(token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at REAL NOT NULL);
     CREATE TABLE IF NOT EXISTS mp_player(user_id INTEGER PRIMARY KEY, look_json TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', college TEXT NOT NULL DEFAULT '', grade TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '[]', last_scene TEXT NOT NULL DEFAULT 'out', last_x REAL NOT NULL DEFAULT 0, last_y REAL NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS mp_presence(user_id INTEGER PRIMARY KEY, last_seen REAL NOT NULL, last_scene TEXT NOT NULL DEFAULT 'out');
+    CREATE TABLE IF NOT EXISTS mp_friend_request(sender INTEGER NOT NULL, receiver INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', created_at REAL NOT NULL, PRIMARY KEY(sender, receiver));
     CREATE TABLE IF NOT EXISTS mp_session(id INTEGER PRIMARY KEY, user_a INTEGER NOT NULL, user_b INTEGER NOT NULL, created_at REAL NOT NULL, UNIQUE(user_a,user_b));
     CREATE TABLE IF NOT EXISTS mp_message(id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, content TEXT NOT NULL, created_at REAL NOT NULL, read_at REAL, client_msg_id TEXT, UNIQUE(from_user,client_msg_id));
     CREATE INDEX IF NOT EXISTS idx_mp_message_session ON mp_message(session_id,id);
@@ -483,8 +485,22 @@ def message_dict(m):
 
 
 def announcements(limit=50):
-    items = rows("SELECT a.*,u.nickname,p.look_json FROM mp_announcement a JOIN mp_user u ON u.id=a.user_id JOIN mp_player p ON p.user_id=a.user_id WHERE a.created_at>? ORDER BY a.id DESC LIMIT ?", (time.time() - 7 * 86400, min(max(int(limit), 1), 50)))
-    return [{"id": a["id"], "userId": a["user_id"], "nickname": a["nickname"], "look": json.loads(a["look_json"]), "content": a["content"], "at": now_iso(a["created_at"]), "online": a["user_id"] in active} for a in reversed(items)]
+    cap = min(max(int(limit), 1), 200)
+    items = rows(
+        "SELECT a.*,u.nickname,"
+        "(SELECT look_json FROM mp_player WHERE user_id=a.user_id ORDER BY rowid DESC LIMIT 1) AS look_json "
+        "FROM mp_announcement a JOIN mp_user u ON u.id=a.user_id "
+        "ORDER BY a.id DESC LIMIT ?", (cap,))
+    out = []
+    for a in reversed(items):
+        try:
+            look = json.loads(a["look_json"]) if a["look_json"] else {}
+        except Exception:
+            look = {}
+        out.append({"id": a["id"], "userId": a["user_id"], "nickname": a["nickname"],
+                    "look": look, "content": a["content"], "at": now_iso(a["created_at"]),
+                    "online": a["user_id"] in active})
+    return out
 
 
 # ---------------- 校园论坛（2026-11-08） ----------------
@@ -604,7 +620,12 @@ def npc_request(kind: str, operation: str, payload: dict):
     conn = http.client.HTTPConnection("127.0.0.1", NPC_PORTS[kind], timeout=8)
     try:
         path = "/api/auth/" + operation if kind == "agent" else "/api/" + operation
-        conn.request("POST", path, json.dumps(payload).encode(), {"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        if kind == "agent" and operation == "register":
+            path = "/api/auth/internal-agent-register"
+            with open("/opt/campus_portal/mp/.agent-register-key", encoding="ascii") as key_file:
+                headers["X-Internal-Agent-Key"] = key_file.read()
+        conn.request("POST", path, json.dumps(payload).encode(), headers)
         response = conn.getresponse()
         body = response.read(1 << 20)
         try:
@@ -2003,8 +2024,13 @@ def security_payload() -> dict:
 # ---------------------------------------------------------------------------
 BLD_SLUG_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 # 后台显示"在哪栋楼留的言"时用；前端的 SITES 里有同样的名字，两边必须一致。
+# 2026-11-22 第七轮加了「世纪钟」：它不是 CAMPUS 表里的一栋楼，是梧桐大道北缘那座钟，
+# 用户要求"和其他教学楼那样"也有说明、也有照片墙 ⇒ 同一个 slug 走同一套接口。
+# ⚠️ 这个表**只影响后台的中文名**：GET/POST 都只按 BLD_SLUG_RE 校验 slug，不查这张表，
+#    所以线上大厅不重启也能用；重启之后后台的"楼宇"列才会显示"世纪钟"而不是 shijizhong。
 BLD_NAMES = {"library": "图书馆", "yifu": "逸夫楼", "kexue": "科学会堂", "jiujiao": "第九教学楼",
-             "jixie": "机械楼", "xin": "新体育馆", "tianyou": "天佑会堂"}
+             "jixie": "机械楼", "xin": "新体育馆", "tianyou": "天佑会堂",
+             "shijizhong": "世纪钟"}
 BLD_DIR = ROOT / "building"
 BLD_PHOTO_DIR = BLD_DIR / "photos"
 BLD_SEED_DIR = BLD_DIR / "seed"
@@ -2369,7 +2395,31 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         try:
-            if path == "/api/mp/look/from-photo":
+            if path == "/api/mp/friends/action":
+                u, data = self.auth(), self.body()
+                me = int(u["id"])
+                try:
+                    other = int(data.get("userId", 0))
+                except (TypeError, ValueError):
+                    raise ValueError("玩家 ID 无效")
+                action = data.get("action")
+                if other <= 0 or other == me or not row("SELECT id FROM mp_user WHERE id=?", (other,)):
+                    raise ValueError("玩家不存在或不能添加自己")
+                with lock:
+                    if action == "request":
+                        if db.execute("SELECT 1 FROM mp_friend_request WHERE sender=? AND receiver=? AND status='accepted'", (me, other)).fetchone() or db.execute("SELECT 1 FROM mp_friend_request WHERE sender=? AND receiver=? AND status='accepted'", (other, me)).fetchone():
+                            raise ValueError("已经是好友")
+                        db.execute("INSERT OR IGNORE INTO mp_friend_request(sender,receiver,status,created_at) VALUES(?,?,'pending',?)", (me,other,time.time()))
+                    elif action == "accept":
+                        result=db.execute("UPDATE mp_friend_request SET status='accepted' WHERE sender=? AND receiver=? AND status='pending'", (other,me))
+                        if not result.rowcount: raise ValueError("好友申请不存在")
+                        db.execute("DELETE FROM mp_friend_request WHERE sender=? AND receiver=? AND status='pending'", (me,other))
+                    elif action == "remove":
+                        db.execute("DELETE FROM mp_friend_request WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?)", (me,other,other,me))
+                    else:
+                        raise ValueError("操作无效")
+                return self.send_json(200,{"ok":True})
+            elif path == "/api/mp/look/from-photo":
                 return self.send_json(410, {"error": "形象照片只在浏览器处理"})
             if path == "/api/mp/password/check":
                 # 前端边打字边问：够不够长、有没有踩常见密码、有没有在泄露库里。
@@ -3180,6 +3230,16 @@ class Handler(BaseHTTPRequestHandler):
                 u = self.auth()
                 if path.startswith("/api/mp/admin/"):
                     return self.admin_get(path, u)
+                if path == "/api/mp/friends":
+                    me=int(u["id"])
+                    entries=rows("SELECT sender,receiver,status FROM mp_friend_request WHERE sender=? OR receiver=? ORDER BY created_at DESC", (me,me))
+                    result=[]
+                    for item in entries:
+                        peer=item["receiver"] if item["sender"]==me else item["sender"]
+                        profile=public_profile(peer,me)
+                        if profile:
+                            result.append({"id":peer,"nickname":profile["nickname"],"status":"friend" if item["status"]=="accepted" else ("sent" if item["sender"]==me else "received")})
+                    return self.send_json(200,{"items":result})
                 if path == "/api/mp/profile/me":
                     return self.send_json(200, public_profile(u["id"], u["id"]))
                 if path == "/api/mp/task/me":
@@ -3248,7 +3308,7 @@ class Handler(BaseHTTPRequestHandler):
         requested = unquote(path.lstrip("/")) or "像素校园_全校地图.html"
         if requested in ("ddz3d", "ddz3d/"):
             requested = "ddz3d/index.html"
-        if requested not in {"像素校园_全校地图.html", "mp/look.js", "mp/lobby.js", "mp/mobile-controls.js", "mp/duo1-bridge.js", "mp/ddz-bridge.js", "mp/guandan-bridge.js", "mp/basketball-bridge.js", "mp/badminton-bridge.js", "mp/theme.css", "mp/avatar3d.js", "mp/three.module.js", "pixel-3d/pixel-3d.js", "pixel-3d/pixel-3d.css", "admin.html", "mp/admin.js", "mp/admin.css", "mp/app-track.js", "uno/uno.css", "uno/rules.js", "uno/board.js", "uno/net.js", "uno/uno.js"} and not requested.startswith("cat-dex/") and not requested.startswith("building/") and not requested.startswith("ddz3d/") and not requested.startswith("fbwg/"):
+        if requested not in {"像素校园_全校地图.html", "mp/look.js", "mp/lobby.js", "mp/mobile-controls.js", "mp/duo1-bridge.js", "mp/ddz-bridge.js", "mp/guandan-bridge.js", "mp/basketball-bridge.js", "mp/badminton-bridge.js", "mp/theme.css", "mp/fonts/mashan-subset.ttf", "mp/track-bridge.js", "mp/avatar3d.js", "mp/three.module.js", "pixel-3d/pixel-3d.js", "pixel-3d/pixel-3d.css", "admin.html", "mp/admin.js", "mp/admin.css", "mp/app-track.js", "uno/uno.css", "uno/rules.js", "uno/board.js", "uno/net.js", "uno/uno.js"} and not requested.startswith("cat-dex/") and not requested.startswith("building/") and not requested.startswith("ddz3d/") and not requested.startswith("fbwg/") and not requested.startswith("mp/pony/"):
             self.send_error(404)
             return
         target = (ROOT / requested).resolve()
@@ -3299,6 +3359,158 @@ def peer_data(s):
 
 async def leave_scene(s, reason="leave"):
     await broadcast({"type": "peer.leave", "id": s["id"], "reason": reason}, [p for p in active.values() if p is not s and p["scene"] == s["scene"]])
+
+
+# ---------------- 联机鸭子（2026-11-25） ----------------
+# 之前每台客户端各自跑一份 animateWater：轨道相位、追咬判定都只看本机玩家，
+# 于是同一只鸭子在 A 屏幕上正啄 A、在 B 屏幕上却在别处游。
+# 现在改成服务器算一份、10 Hz 广播，客户端只做插值显示（mp/lobby.js 收 ducks，
+# 地图的 animateWater 检测到 MP.duckNet() 就直接用网络状态，不再自己算）。
+# 几何常量抄自地图（WATER[0] / DUCK_AREA / WATER_AVOID），改湖水尺寸时要同步这里。
+DUCK_AREA = {"x": 2738.199809044354, "y": 1016.9039145907474,
+             "w": 272.3201111014669, "h": 407.0960854092526}
+DUCK_WATER_S = 1328.0097213783527
+DUCK_BITE, DUCK_GIVEUP, DUCK_CHASE, DUCK_RETURN = 30.0, 130.0, 105.0, 70.0
+DUCK_PECK, DUCK_PECK_GAP = 0.17, 0.17
+DUCK_AVOID = [
+    (2758.0, 2850.0, 1046.0, 1108.0),      # 湖心岛
+    (2928.0, 2948.0, 1245.0, 1253.0),      # 石塔
+    (2772.3598645950874, 2840.3598645950874, 1364.0, 1378.0),
+    (2908.3598645950874, 2976.3598645950874, 1364.0, 1378.0),
+    (2848.3598645950874, 2864.3598645950874, 1364.0, 1378.0),
+    (2884.3598645950874, 2900.3598645950874, 1364.0, 1378.0),
+    (2777.3598645950874, 2827.3598645950874, 1348.0, 1374.0),
+]
+DUCK_MARGIN = 6.0
+
+
+def _duck_avoid(x, y):
+    for x0, x1, y0, y1 in DUCK_AVOID:
+        x0 -= DUCK_MARGIN; x1 += DUCK_MARGIN; y0 -= DUCK_MARGIN; y1 += DUCK_MARGIN
+        if x <= x0 or x >= x1 or y <= y0 or y >= y1:
+            continue
+        dl, dr, du, dd = x - x0, x1 - x, y - y0, y1 - y
+        k = min(dl, dr, du, dd)
+        if k == dl:
+            x = x0
+        elif k == dr:
+            x = x1
+        elif k == du:
+            y = y0
+        else:
+            y = y1
+    return x, y
+
+
+_duck_t = 0.0
+ducks = []
+
+
+def _spawn_ducks():
+    A = DUCK_AREA
+    for i in range(3):
+        cx = A["x"] + A["w"] * (0.30 + 0.20 * i)
+        cy = A["y"] + A["h"] * (0.28 + 0.22 * i)
+        ducks.append({"cx": cx, "cy": cy, "rx": A["w"] * 0.24, "ry": A["h"] * 0.22,
+                      "ph": 1.7 * i + 0.4, "sp": 0.16 + 0.06 * i,
+                      "x": cx, "y": cy, "dir": 1, "mode": "orbit",
+                      "peck": 0.0, "stuck": 0.0, "tgt": 0, "biting": False})
+
+
+_spawn_ducks()
+
+
+def _duck_tick(dt):
+    global _duck_t
+    _duck_t += dt
+    players = [p for p in active.values() if p["hello"] and p["scene"] in ("out", "story") and authorized(p)]
+    A = DUCK_AREA
+    for d in ducks:
+        t = _duck_t * d["sp"] + d["ph"]
+        hx = d["cx"] + math.cos(t) * d["rx"]
+        hy = d["cy"] + math.sin(t * 1.25) * d["ry"]
+        hx, hy = _duck_avoid(hx, hy)
+        hy += math.sin(_duck_t * 2.2 + d["ph"]) * 1.2
+        near, nd = None, 1e18
+        for p in players:
+            dist = math.hypot(p["x"] - d["x"], p["y"] - d["y"])
+            if dist < nd:
+                near, nd = p, dist
+        if d["mode"] == "chase":
+            if near is None or nd > DUCK_GIVEUP:
+                d["mode"] = "back"; d["stuck"] = 0.0; d["tgt"] = 0
+        elif near is not None and nd < DUCK_BITE:
+            d["mode"] = "chase"; d["stuck"] = 0.0; d["tgt"] = near["id"]
+        nx, ny = d["x"], d["y"]
+        if d["mode"] == "chase" and near is not None:
+            pd = max(1.0, nd)
+            step = min(DUCK_CHASE * dt, pd - 14) if pd > 14 else 0.0
+            nx = d["x"] + (near["x"] - d["x"]) / pd * step
+            ny = d["y"] + (near["y"] - d["y"]) / pd * step
+            d["dir"] = -1 if near["x"] < d["x"] else 1
+        elif d["mode"] == "back":
+            vx, vy = hx - d["x"], hy - d["y"]
+            hd = math.hypot(vx, vy)
+            if hd < 2.5:
+                d["mode"] = "orbit"; nx, ny = hx, hy
+            else:
+                s = min(DUCK_RETURN * dt, hd)
+                nx = d["x"] + vx / hd * s
+                ny = d["y"] + vy / hd * s
+                if abs(nx - d["x"]) > 0.05:
+                    d["dir"] = -1 if nx < d["x"] else 1
+        else:
+            nx, ny = hx, hy
+            if abs(nx - d["x"]) > 0.05:
+                d["dir"] = -1 if nx < d["x"] else 1
+        nx = max(A["x"] + 4, min(nx, A["x"] + A["w"] - 4))
+        ny = max(A["y"] + 4, min(ny, A["y"] + A["h"] - 4))
+        nx, ny = _duck_avoid(nx, ny)
+        if d["mode"] == "chase":
+            if math.hypot(nx - d["x"], ny - d["y"]) < 0.12:
+                d["stuck"] += dt
+                if d["stuck"] > 1.5:
+                    d["mode"] = "back"; d["stuck"] = 0.0; d["tgt"] = 0
+            else:
+                d["stuck"] = 0.0
+        d["x"], d["y"] = nx, ny
+        d["biting"] = False
+        if d["mode"] == "chase" and d["tgt"]:
+            tp = active.get(d["tgt"])
+            if tp and math.hypot(tp["x"] - d["x"], tp["y"] - d["y"]) < DUCK_BITE:
+                d["peck"] += dt
+                d["biting"] = (d["peck"] % (DUCK_PECK + DUCK_PECK_GAP)) < DUCK_PECK
+            else:
+                d["peck"] = 0.0
+        else:
+            d["peck"] = 0.0
+
+
+def duck_payload():
+    out = []
+    for d in ducks:
+        out.append({"x": round(d["x"], 1), "y": round(d["y"], 1),
+                    "dir": d["dir"], "bite": 1 if d["biting"] else 0,
+                    "land": 1 if d["y"] > DUCK_WATER_S else 0,
+                    "tgt": d["tgt"] if d["biting"] else 0})
+    return {"type": "ducks", "list": out}
+
+
+async def duck_loop():
+    last = time.monotonic()
+    n = 0
+    while True:
+        await asyncio.sleep(0.05)
+        now = time.monotonic()
+        dt = min(0.1, now - last); last = now
+        _duck_tick(dt)
+        n += 1
+        if n % 2:
+            continue
+        recipients = [p for p in active.values()
+                      if p["hello"] and p["scene"] in ("out", "story") and authorized(p)]
+        if recipients:
+            await broadcast(duck_payload(), recipients)
 
 
 async def handle_message(s, data):
@@ -3590,6 +3802,7 @@ async def main():
     prune_pulse()            # 老丁失物动态只留 30 天
     print(f"大厅页面: http://localhost:{HTTP_PORT}/  (局域网其他电脑用本机 IP 替换 localhost)")
     print(f"WebSocket: ws://<本机 IP>:{WS_PORT}/mp | SQLite: {DB_PATH}")
+    asyncio.create_task(duck_loop())      # 联机鸭子：服务器算、广播（见 duck_loop）
     async with serve(handle_ws, HOST, WS_PORT, max_size=4096, ping_interval=None):
         await sweep()
 

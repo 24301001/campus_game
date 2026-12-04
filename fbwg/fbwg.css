@@ -1,0 +1,121 @@
+/* =====================================================================
+   fbwg/fbwg.css —— 「森林冰火人 · 元素庙」界面样式
+   只服务 fbwg/ 模块：走近提示气泡、面板壳、庙内画布与 HUD。
+   类名一律 fbwg- / fw- 前缀，不碰地图与别的模块的样式。
+   ===================================================================== */
+
+/* --- 走近双元素门时的提示气泡（顶栏居中，与 uno-tip 同款位置错开一行） --- */
+.fbwg-tip{
+  position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:70;
+  display:flex;align-items:center;gap:8px;pointer-events:none;
+  padding:8px 16px;border-radius:999px;font-size:14px;color:#eaf6ff;
+  background:linear-gradient(90deg,rgba(168,50,54,.92),rgba(43,110,168,.92));
+  border:1px solid rgba(255,255,255,.28);
+  box-shadow:0 4px 14px rgba(0,0,0,.45);
+}
+.fbwg-tip b{
+  width:22px;height:22px;border-radius:6px;background:#e8c33a;color:#20242b;
+  display:flex;align-items:center;justify-content:center;font-size:13px;
+}
+.fbwg-tip[hidden]{display:none;}
+
+/* --- 面板壳：暗色遮罩 + 居中庙宇面板 ---------------------------------- */
+.fbwg-shade{
+  position:fixed;inset:0;z-index:80;background:rgba(8,10,14,.72);
+  display:flex;align-items:center;justify-content:center;
+}
+.fbwg-shade[hidden]{display:none;}
+.fbwg-panel{
+  width:min(1000px,95vw);height:min(680px,93vh);
+  display:flex;flex-direction:column;overflow:hidden;
+  background:#14181f;border:1px solid #39404b;border-radius:10px;
+  box-shadow:0 18px 60px rgba(0,0,0,.6);
+}
+.fbwg-head{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+  padding:10px 16px;background:#1b212b;border-bottom:1px solid #39404b;
+}
+.fbwg-head h2{
+  margin:0;font-size:16px;letter-spacing:1px;color:#ffd766;
+}
+.fbwg-close{
+  font:inherit;font-size:12px;color:#cfd6e0;cursor:pointer;
+  padding:6px 12px;border-radius:6px;background:#2a3140;border:1px solid #454e5e;
+}
+.fbwg-close:hover{background:#39414f;color:#fff;}
+.fbwg-body{
+  flex:1 1 auto;position:relative;overflow:hidden;background:#0d1117;
+}
+.fbwg-note{
+  margin:24px;color:#9fb0c4;font-size:14px;line-height:1.8;
+}
+
+/* --- 庙内画布与 HUD（M2 起用） ---------------------------------------- */
+.fw-stage{position:absolute;inset:0 0 44px 0;display:flex;align-items:center;justify-content:center;}
+.fw-stage canvas{
+  image-rendering:pixelated;image-rendering:crisp-edges;
+  background:#0d1117;border-radius:4px;
+}
+.fw-hud{
+  position:absolute;top:8px;left:12px;right:12px;display:flex;gap:8px;
+  flex-wrap:wrap;pointer-events:none;font-size:12px;color:#dfe7f2;
+}
+.fw-chip{
+  padding:4px 9px;border-radius:999px;background:rgba(20,26,35,.82);
+  border:1px solid #39404b;
+}
+.fw-chip.fire{border-color:#a83236;color:#ffb08a;}
+.fw-chip.ice{border-color:#2b6ea8;color:#9fe6ff;}
+.fw-toast{
+  position:absolute;left:50%;top:14%;transform:translateX(-50%);
+  padding:8px 18px;border-radius:999px;font-size:14px;color:#20242b;
+  background:#e8c33a;box-shadow:0 4px 14px rgba(0,0,0,.5);
+  transition:opacity .5s;pointer-events:none;
+}
+.fw-toast.fw-fade{opacity:0;}
+
+/* --- 底部选关条 -------------------------------------------------------- */
+.fw-levels{
+  position:relative;
+  height:44px;display:flex;align-items:center;justify-content:center;
+  background:#14181f;border-top:1px solid #262d38;
+}
+.fw-chips{display:flex;gap:8px;}
+.fw-net{
+  position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  height:26px;padding:0 12px;font:inherit;font-size:12px;cursor:pointer;
+  color:#9fe6ff;background:#1b2733;border:1px solid #2b6ea8;border-radius:6px;
+}
+.fw-net:hover{background:#223444;}
+.fw-net.on{background:#2b6ea8;color:#fff;}
+.fw-net:disabled{color:#5c6673;background:#1a1f27;border-color:#333b46;cursor:not-allowed;}
+.fw-lv{
+  width:30px;height:26px;font:inherit;font-size:12px;cursor:pointer;
+  color:#cfd6e0;background:#1e242e;border:1px solid #39404b;border-radius:6px;
+}
+.fw-lv:hover{background:#2a3140;color:#fff;}
+.fw-lv.on{background:#e8c33a;border-color:#e8c33a;color:#20242b;font-weight:700;}
+
+/* --- 结算浮层 ---------------------------------------------------------- */
+.fw-result{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,14,.78);z-index:100;pointer-events:auto;
+}
+.fw-result[hidden]{display:none;}
+.fw-win-box{
+  min-width:300px;padding:20px 26px;text-align:center;
+  background:#1b212b;border:1px solid #4a5361;border-radius:10px;
+  box-shadow:0 12px 40px rgba(0,0,0,.6);position:relative;z-index:101;pointer-events:auto;
+}
+.fw-win-box h3{margin:0 0 8px;font-size:16px;color:#ffd766;}
+.fw-win-box p{margin:6px 0;font-size:13px;color:#c8d3e0;}
+.fw-win-star{font-size:22px;letter-spacing:4px;color:#e8c33a;}
+.fw-win-btns{display:flex;gap:8px;justify-content:center;margin-top:14px;}
+.fw-btn{
+  font:inherit;font-size:13px;padding:7px 16px;cursor:pointer;
+  color:#cfd6e0;background:#2a3140;border:1px solid #454e5e;border-radius:6px;
+  pointer-events:auto;position:relative;z-index:102;
+}
+.fw-btn:hover{background:#39414f;color:#fff;}
+.fw-btn.main{background:#e8c33a;border-color:#e8c33a;color:#20242b;font-weight:700;}
+.fw-btn.main:hover{background:#f2d45c;color:#20242b;}

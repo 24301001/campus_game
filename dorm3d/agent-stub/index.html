@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>竞赛教室 · 最后一题（本地开发桩）</title>
+<style>
+  html,body{margin:0;height:100%;background:#0c1118;color:#dfe8f2;
+    font:13.5px/1.7 "Microsoft YaHei",system-ui}
+  #app{display:flex;flex-direction:column;height:100%}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid #1f2a36;
+    background:linear-gradient(180deg,#141c26,#0f151d)}
+  header .tag{padding:2px 9px;border:1px solid rgba(255,215,110,.4);border-radius:999px;color:#ffd76e;
+    font-size:10.5px;letter-spacing:1.5px}
+  header h1{margin:0;font-size:16px;letter-spacing:1px;color:#fff}
+  header .rank{margin-left:auto;font-size:12px;color:#8fa4ba}
+  header .rank b{color:#ffd76e}
+  main{flex:1;display:flex;min-height:0}
+  #left{width:44%;min-width:300px;padding:20px 22px;overflow:auto;border-right:1px solid #1f2a36;background:#0e141c}
+  #left h2{margin:0 0 6px;font-size:17px;color:#fff}
+  #left .diff{display:inline-block;padding:1px 8px;border-radius:5px;background:rgba(90,200,150,.12);
+    border:1px solid rgba(90,200,150,.35);color:#7fd6a8;font-size:11px;margin-bottom:12px}
+  #left p{color:#b9c9db;margin:0 0 12px}
+  #left pre{background:#0a0f15;border:1px solid #1e2936;border-radius:8px;padding:10px 12px;
+    color:#c9d7e8;font:12px/1.65 Consolas,'Courier New',monospace;overflow:auto}
+  #left .k{color:#8fa4ba}
+  #right{flex:1;display:flex;flex-direction:column;min-width:0;background:#0a0f15}
+  #editorBar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid #1f2a36;
+    background:#101821;color:#8fa4ba;font-size:12px}
+  #lang{padding:2px 8px;border:1px solid #2b3a4a;border-radius:5px;color:#9fc7ff;background:#0d141c}
+  textarea{flex:1;width:100%;resize:none;border:0;outline:0;padding:14px 16px;
+    background:#0a0f15;color:#d6e2ee;font:12.5px/1.75 Consolas,'Courier New',monospace;tab-size:4}
+  #bottom{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid #1f2a36;
+    background:#101821}
+  #bottom .note{color:#6f8299;font-size:11.5px}
+  button{padding:9px 18px;border-radius:8px;border:1px solid #334252;background:rgba(22,30,42,.95);
+    color:#cfdce9;font:600 13px "Microsoft YaHei",system-ui;cursor:pointer;transition:all .15s}
+  button:hover{filter:brightness(1.12)}
+  #submit{background:#d9ac4a;border-color:#e8c574;color:#1b1f26}
+  #submit:disabled{opacity:.5;cursor:default}
+  #quit{margin-left:auto}
+  #result{display:none;padding:14px 16px;border-top:1px solid #1f2a36;background:#0e1712}
+  #result.on{display:block}
+  #judgeError { margin: 0; padding: 10px 16px; color: #ffd0bc; background: #2b1c1b; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font: 12px/1.5 monospace; }
+  #judgeError[hidden] { display:none }
+  #result .line{display:flex;align-items:center;gap:10px;color:#7fd6a8;font-weight:700;font-size:14px}
+  #result .metrics{color:#8fa4ba;font-size:12px;margin-top:4px}
+  #result .take{margin-top:10px;display:flex;justify-content:flex-end}
+  #result .take button{background:#2f7d5a;border-color:#3d9a70;color:#fff}
+  #toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:20;padding:8px 15px;border-radius:8px;
+    background:rgba(12,18,27,.96);border:1px solid rgba(255,215,110,.35);color:#ffd76e;font-size:12px;
+    opacity:0;transition:opacity .2s;pointer-events:none}
+  #toast.on{opacity:1}
+  @media (max-width:760px){
+    main{flex-direction:column}
+    #left{width:auto;height:46%;border-right:0;border-bottom:1px solid #1f2a36}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span class="tag">排位赛 · 最后一题</span>
+    <h1>竞赛教室</h1>
+    <div class="rank">当前进度：<b id="rankName">未通过</b></div>
+  </header>
+  <main>
+    <div id="left">
+      <h2>爬楼梯</h2>
+      <span class="diff">简单 · 动态规划</span>
+      <p>假设你正在爬楼梯，需要 n 阶才能到达楼顶。每次可以爬 1 或 2 个台阶，问有多少种不同的方法？</p>
+      <p class="k">输入</p>
+      <pre>2</pre>
+      <p class="k">输出</p>
+      <pre>2</pre>
+      <p class="k">说明</p>
+      <p>1 阶 + 1 阶，或者直接 2 阶，共 2 种。</p>
+      <p>输入范围：1 ≤ n ≤ 45。请在右侧完成代码并输出结果。</p>
+    </div>
+    <div id="right">
+      <div id="editorBar"><span id="lang">Java</span><span>Main.java</span><span style="margin-left:auto">竞赛模式</span></div>
+      <textarea id="code" spellcheck="false">import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        int n = sc.nextInt();
+        // 在这里编写你的解法并输出结果
+    }
+}</textarea>
+      <div id="bottom">
+        <span class="note" id="status">等待提交</span>
+        <button id="submit" type="button" style="margin-left:auto">提交代码</button>
+        <button id="quit" type="button">退出竞赛</button>
+      </div>
+      <pre id="judgeError" role="status" hidden></pre>
+      <div id="result">
+        <div class="line">ACCEPTED · 通过</div>
+        <div class="metrics" id="judgeDetails"></div>
+        <div class="take"><button id="take" type="button">领取结果 · 回机房</button></div>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+<script>
+(function () {
+  var submit = document.getElementById('submit');
+  var status = document.getElementById('status');
+  var result = document.getElementById('result');
+  var rankName = document.getElementById('rankName');
+  var toastEl = document.getElementById('toast');
+  var timer = 0, won = false;
+
+  function toast(t) {
+    toastEl.textContent = t;
+    toastEl.classList.add('on');
+    clearTimeout(timer);
+    timer = setTimeout(function () { toastEl.classList.remove('on'); }, 2000);
+  }
+  function post(msg) {
+    try { if (window.parent !== window) { parent.postMessage(msg, location.origin); return true; } } catch (e) { }
+    return false;
+  }
+  function prepareSubmission(source) {
+    if (!/\bclass\s+Main\b/.test(source)) throw new Error('请保留 public class Main 类名');
+    source = source.replace(/\bpublic\s+(?=(?:final\s+)?class\s+Main\b)/, '').replace(/\bMain\b/g, 'StoryPlayer');
+    return source + `
+class Main {
+    public static void main(String[] args) throws Exception {
+        int[] inputs = {1, 2, 3, 4, 5, 10, 20, 35, 45};
+        String[] expected = {"1", "2", "3", "5", "8", "89", "10946", "14930352", "1836311903"};
+        java.io.InputStream originalIn = System.in;
+        java.io.PrintStream originalOut = System.out;
+        for (int i = 0; i < inputs.length; i++) {
+            java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+            try {
+                System.setIn(new java.io.ByteArrayInputStream((inputs[i] + "\\n").getBytes("UTF-8")));
+                System.setOut(new java.io.PrintStream(captured, true, "UTF-8"));
+                try (java.net.URLClassLoader loader = new java.net.URLClassLoader(
+                        new java.net.URL[]{new java.io.File(".").toURI().toURL()}, null)) {
+                    Class<?> player = Class.forName("StoryPlayer", true, loader);
+                    java.lang.reflect.Method main = player.getDeclaredMethod("main", String[].class);
+                    main.setAccessible(true);
+                    main.invoke(null, (Object) new String[0]);
+                }
+                System.out.flush();
+            } finally {
+                System.setIn(originalIn);
+                System.setOut(originalOut);
+            }
+            if (!captured.toString("UTF-8").trim().equals(expected[i])) {
+                originalOut.println("WRONG_CASE_" + inputs[i]);
+                return;
+            }
+        }
+        originalOut.println("2");
+    }
+}`;
+  }
+  submit.onclick = async function () {
+    if (won || submit.disabled) return;
+    var source = document.getElementById('code').value, compiled;
+    if (!source.trim()) { status.textContent = '请先填写代码'; return; }
+    try { compiled = prepareSubmission(source); } catch (err) { status.textContent = err.message; return; }
+    submit.disabled = true;
+    status.textContent = '正在编译和检查…';
+    var errorBox = document.getElementById('judgeError');
+    errorBox.hidden = true; errorBox.textContent = '';
+    try {
+      if (window.parent !== window && window.parent.MP && window.parent.MP.ensureNpc) {
+        var ready = await window.parent.MP.ensureNpc('agent');
+        if (ready !== 'ok') throw new Error(ready === 'auth' ? '大厅登录已过期，请回大厅重新登录后再试' : '判题身份服务暂时不可用，请稍后重试');
+      }
+      var token = localStorage.getItem('token') || '';
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = 'Bearer ' + token;
+      var response = await fetch('/api/judge/compile', {
+        method: 'POST', credentials: 'same-origin', headers: headers,
+        body: JSON.stringify({ problemId: 1, language: 'JAVA', code: compiled })
+      });
+      var payload = await response.json();
+      if (!response.ok || payload.code !== 200 || !payload.data) throw new Error(payload.error || payload.message || '判题服务暂不可用');
+      var verdict = payload.data;
+      if (verdict.status === 'ACCEPTED') {
+        won = true;
+        status.textContent = '全部测试通过';
+        document.getElementById('judgeDetails').textContent = '通过 9 / 9 组测试';
+        result.classList.add('on');
+        rankName.textContent = '通过';
+      } else if (verdict.status === 'WRONG_ANSWER') {
+        var failed = String(verdict.output || '').match(/WRONG_CASE_(\d+)/);
+        status.textContent = failed ? '答案错误：输入 ' + failed[1] + ' 时结果不正确' : '答案错误，请检查代码后重试';
+      } else {
+        var message = String(verdict.message || verdict.status || '判题失败').replace(/StoryPlayer/g, 'Main');
+        status.textContent = verdict.status === 'COMPILE_ERROR' ? '编译错误' : '运行未通过';
+        errorBox.textContent = message.slice(0, 4000); errorBox.hidden = false;
+      }
+    } catch (err) {
+      status.textContent = err.message || '判题服务暂不可用，请稍后重试';
+    } finally { submit.disabled = false; }
+  };
+  document.getElementById('take').onclick = function () {
+    if (!won) return;
+    if (!post('story-challenge-win')) location.href = '/';
+  };
+  document.getElementById('quit').onclick = function () {
+    if (!post('story-challenge-quit')) location.href = '/';
+  };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (!post('story-challenge-quit')) location.href = '/';
+    }
+  });
+})();
+</script>
+</body>
+</html>

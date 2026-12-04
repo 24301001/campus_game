@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>代码拾遗</title>
+<link rel="stylesheet" href="./style.css?v=ddzlobby9" />
+</head>
+<body class="lobbyMode">
+<canvas id="bg"></canvas>
+<div id="app">
+  <header>
+    <div class="brand">像素校园 · 斗地主<span class="sub">BJTU 特别版</span></div>
+    <div class="hud">
+      <span id="hudRoom">单机</span>
+      <span id="hudMult">底分 1</span>
+      <button class="px small" id="btnMenu">菜单</button>
+      <button class="px small" id="btnCampus">返回校园</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="seat left" id="seat1">
+      <div class="who"><span class="nm">左家</span><span class="clock" id="clock1"></span><span class="role"></span></div>
+      <div class="choice" id="choice1"></div>
+      <div class="nearPlay" id="play1"></div>
+      <div class="backs"></div>
+      <div class="mood"></div>
+      <div class="tot"></div>
+    </section>
+
+    <section class="center">
+      <div class="bottomRow"><span class="lbl">底牌</span><div id="bottom" class="mini"></div><span id="bottomNote" class="bottomNote"></span></div>
+      <div id="counter" class="counter"></div>
+      <div id="tableArea" class="tableArea"></div>
+      <div id="actionLog" class="actionLog"></div>
+      <div id="tip" class="tip">选择模式开始</div>
+    </section>
+
+    <section class="seat right" id="seat2">
+      <div class="who"><span class="nm">右家</span><span class="clock" id="clock2"></span><span class="role"></span></div>
+      <div class="choice" id="choice2"></div>
+      <div class="nearPlay" id="play2"></div>
+      <div class="backs"></div>
+      <div class="mood"></div>
+      <div class="tot"></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="meBar">
+      <span class="nm" id="myName">你</span><span class="clock" id="clock0"></span><span class="role" id="myRole"></span>
+      <span class="choice" id="choice0"></span>
+      <span class="cnt" id="myCount"></span><span class="tot" id="myTot"></span>
+    </div>
+    <div class="nearPlay mine" id="play0"></div>
+    <div class="hand" id="hand"></div>
+    <div class="actions">
+      <button class="px" id="btnBid">叫地主</button>
+      <button class="px" id="btnNoBid">不叫</button>
+      <button class="px" id="btnPass">不出</button>
+      <button class="px" id="btnHint">提示</button>
+      <button class="px primary" id="btnPlay">出牌</button>
+    </div>
+  </footer>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel tableLobby">
+    <h1>像素校园 · 斗地主</h1>
+    <p class="hint">大王/小王 = 校徽 · J 世纪钟 · Q 明湖亭 · K 思源楼 · A 校门</p>
+    <div class="tableDecor">
+      <span class="cardBack cb1"></span><span class="cardBack cb2"></span><span class="cardBack cb3"></span>
+      <span class="chip ch1"></span><span class="chip ch2"></span><span class="chip ch3"></span>
+      <span class="tableLogo">斗地主</span>
+    </div>
+    <div class="modes">
+      <div class="netBox">
+        <input id="inpRoom" class="px" placeholder="房间码（开房用）" maxlength="3" />
+        <input id="inpName" class="px" placeholder="昵称" maxlength="6" />
+        <button class="px" id="mHost">开房（房主）</button>
+        <button class="px" id="mJoin">加入</button>
+      </div>
+      <p class="hint" id="netHint">联机由校园服务器中继。房主开房后把房间码给队友，队友用同一房间码加入。</p>
+    </div>
+    <div class="lbBoard">
+      <div class="lbHead"><b>🏆 积分排行榜</b><span>累计每局真人得分</span></div>
+      <div id="lbRows" class="lbRows"><div class="lbEmpty">加载中…</div></div>
+    </div>
+    <button class="px small" id="menuExit" style="margin-top:10px">返回校园</button>
+  </div>
+</div>
+
+<div id="rooms" class="overlay hidden">
+  <div class="panel tableLobby roomListPanel">
+    <div class="lobbyHead"><h1>房间列表</h1><button class="px small" id="roomsClose">关闭</button></div>
+    <div id="roomRows" class="roomRows"></div>
+    <p class="hint" id="roomsHint">正在获取房间…</p>
+  </div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <div class="panel tableLobby">
+    <div class="lobbyHead">
+      <h1>牌桌 · 房间 <span id="lobbyRoom">---</span></h1>
+      <button class="px small" id="lobbyExit">返回校园</button>
+    </div>
+    <div class="felt">
+      <div class="seatLobby" id="ls0"><b>你</b><span id="lname0">你</span></div>
+      <div class="seatLobby" id="ls1">
+        <b>1 号位</b><span class="botIcon" id="lbot1" hidden></span><span id="lname1">空位</span>
+        <button class="px small seatBotBtn" id="lbotAdd1">添加机器人</button>
+        <button class="px small seatBotBtn" id="lbotDel1" hidden>取消机器人</button>
+      </div>
+      <div class="seatLobby" id="ls2">
+        <b>2 号位</b><span class="botIcon" id="lbot2" hidden></span><span id="lname2">空位</span>
+        <button class="px small seatBotBtn" id="lbotAdd2">添加机器人</button>
+        <button class="px small seatBotBtn" id="lbotDel2" hidden>取消机器人</button>
+      </div>
+    </div>
+    <p class="hint" id="lobbyHint">等待队友…</p>
+    <div class="lobbyActions">
+      <button class="px big primary" id="lobbyStart">开始游戏</button>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel">
+    <h1 id="resTitle">对局结束</h1>
+    <p id="resBody"></p>
+    <p class="hint" id="resVote"></p>
+    <div class="resActions">
+      <button class="px big primary" id="btnAgain">再来一局</button>
+      <button class="px big" id="btnQuit">退出游戏</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script type="module" src="./src/main.js?v=ddzlobby9"></script>
+<script src="/ddz3d/invite.js?v=20261204-invite3"></script>
+</body>
+</html>

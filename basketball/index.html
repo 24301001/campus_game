@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>像素校园 · 1v1 篮球</title>
+<link rel="stylesheet" href="./style.css?v=20261202-cmr19" />
+</head>
+<body>
+<canvas id="game" width="1280" height="720"></canvas>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>像素校园 · 1v1</h1>
+    <p class="sub">全场单挑 · 先到 11 分或 2 分钟</p>
+    <div class="keys">
+      <span><b>A / D</b> 移动</span>
+      <span><b>W</b> 起跳</span>
+      <span><b>按住 J</b> 蓄力投篮</span>
+      <span><b>K</b> 抢断 / 盖帽</span>
+    </div>
+    <div class="diff" id="diff">
+      <button data-d="easy" class="px">简单</button>
+      <button data-d="normal" class="px sel">普通</button>
+      <button data-d="hard" class="px">困难</button>
+    </div>
+    <button class="px big primary" id="start">单机 vs 电脑</button>
+    <button class="px big" id="onlineBtn" style="margin-top:10px">联机 1v1 · 开房间</button>
+    <button class="px small" id="exit">返回校园</button>
+  </div>
+</div>
+
+<div id="online" class="overlay hidden">
+  <div class="panel">
+    <h1>联机 1v1</h1>
+    <p class="sub">房主开房，队友从房间列表加入；人齐后房主开始</p>
+    <div class="netBox">
+      <input id="inpRoom" class="px" placeholder="房间码（3位）" maxlength="3" />
+      <input id="inpNick" class="px" placeholder="昵称" maxlength="6" />
+    </div>
+    <div class="resActions">
+      <button class="px primary" id="hostBtn">开房</button>
+      <button class="px" id="joinBtn">加入房间</button>
+    </div>
+    <p class="hint" id="netHint">房间码由房主定；加入会自动列出当前开着的房间。</p>
+    <button class="px small" id="onlineBack">返回</button>
+  </div>
+</div>
+
+<div id="rooms" class="overlay hidden">
+  <div class="panel">
+    <div class="lobbyHead"><h1>房间列表</h1><button class="px small" id="roomsClose">关闭</button></div>
+    <div id="roomRows" class="roomRows"></div>
+    <p class="hint" id="roomsHint">正在获取房间…</p>
+  </div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <div class="panel">
+    <h1>房间 <span id="lobbyRoom">---</span></h1>
+    <div class="seatRow">
+      <div class="seatCard" id="seat1"><b>1 号位 · 房主</b><span id="seatName1">---</span></div>
+      <div class="seatCard" id="seat2"><b>2 号位 · 挑战者</b><span id="seatName2">等待加入…</span></div>
+    </div>
+    <p class="hint" id="lobbyHint">等待对手加入…</p>
+    <div class="resActions">
+      <button class="px big primary" id="lobbyStart">开始比赛</button>
+      <button class="px big" id="lobbyExit">离开房间</button>
+    </div>
+  </div>
+</div>
+
+<div id="result" class="overlay hidden">
+  <div class="panel">
+    <h1 id="resTitle">比赛结束</h1>
+    <p class="sub" id="resBody"></p>
+    <div class="resActions">
+      <button class="px big primary" id="again">再来一局</button>
+      <button class="px big" id="quit">返回校园</button>
+    </div>
+  </div>
+</div>
+
+<div id="helpBar"><b>A / D</b> 移动　<b>W</b> 跳跃　<b>按住 J</b> 投篮 / 扣篮　<b>K</b> 抢断 / 盖帽　<b>H</b> 操作说明</div>
+
+<div id="help" class="overlay hidden">
+  <div class="panel helpPanel">
+    <h1>操作说明</h1>
+    <div class="helpGrid">
+      <div><b>A / D</b><span>左右移动</span></div>
+      <div><b>W</b><span>起跳（跳得很高）</span></div>
+      <div><b>按住 J</b><span>蓄力，松手投篮；进绿区会提高命中率，但不是必进</span></div>
+      <div><b>近筐起跳 + J</b><span>扣篮</span></div>
+      <div><b>K</b><span>靠近持球人抢断；起跳时封盖</span></div>
+      <div><b>H</b><span>打开 / 关闭这份说明</span></div>
+    </div>
+    <p class="rule">先到 11 分或 2 分钟；三分线外算 3 分；进球后对方底线发球；进攻限时 10 秒。没有大招，靠投篮、起跳和抢断。<br>命中率：三分线内绿区约 60%、非绿约 40%；三分线外绿区约 40%、非绿约 10%；过了中线 0%。</p>
+    <button class="px big primary" id="helpClose">知道了</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="./src/main.js?v=20261202-cmr19"></script>
+<script src="/ddz3d/invite.js?v=20261204-invite3"></script>
+</body>
+</html>
