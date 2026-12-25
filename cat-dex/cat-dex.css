@@ -9,6 +9,7 @@
    ⚠️ 别改成"根节点 z-index:auto + 按钮 30 / 弹窗 52"：挂在 #mpRoot 里的时候
    这两个数都只在联机层内部比较，跟 #mpRoot 的 50 没关系，实测按下去按钮照样盖在
    个人中心脸上（本轮踩过）。 */
+/* 根容器与调色板变量：铺满全屏只作定位容器，默认不拦鼠标（按钮自己再开 pointer-events）；配色与联机大厅一致 */
 #catDexRoot{--cdx-bg:#1d2129;--cdx-deep:#11151b;--cdx-line:#475261;--cdx-ink:#f3efe3;--cdx-muted:#b9c9d5;--cdx-gold:#ffd76e;--cdx-teal:#7fd6c8;position:fixed;inset:0;z-index:52;pointer-events:none;color:var(--cdx-ink);font:13px/1.55 system-ui,"Microsoft YaHei",sans-serif}
 #catDexRoot *{box-sizing:border-box}
 #catDexRoot [hidden]{display:none!important}
@@ -27,6 +28,7 @@ body:has(#mpLookShade:not([hidden])) #catDexRoot,
 body:has(#mpProfileShade:not([hidden])) #catDexRoot,
 body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 
+/* 弹窗骨架：遮罩层 .cdx-shade 铺满居中，.cdx-panel 是面板本体（表头吸顶、底部一行玩法提示） */
 .cdx-shade{position:absolute;inset:0;background:rgba(8,10,14,.58);display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
 .cdx-panel{width:min(430px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;background:var(--cdx-bg);border:1px solid var(--cdx-line);border-radius:8px;box-shadow:0 8px 0 rgba(0,0,0,.34)}
 .cdx-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--cdx-line);position:sticky;top:0;background:var(--cdx-bg)}
@@ -48,6 +50,7 @@ body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 .cdx-thumb canvas{width:54px;height:auto}
 /* 没遇见过的猫：图还是给（图鉴要求收录全部猫咪的图片），只把它压成灰影 */
 .cdx-dim .cdx-thumb{filter:grayscale(1) brightness(.6)}
+/* 卡片文字区：猫名 + 好感等级/品种一行；.cdx-flag 是右上角“跟随中”小旗标 */
 .cdx-line{display:flex;flex-direction:column;gap:1px;min-width:0}
 .cdx-line b{font-size:13px}
 .cdx-line i{font-style:normal;color:var(--cdx-muted);font-size:11px}
@@ -61,6 +64,7 @@ body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 .cdx-3d{margin:10px 0 0}
 .cdx-3d .p3d-root{--p3d-h:238px}
 .cdx-3d .p3d-cv{border-radius:6px}
+/* 详情页上半：四格姿态图（站/走/蹭/睡）、名字与品种标签、性格一句、信息表（常出没地/当前所在地/作息） */
 .cdx-hero{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 0}
 .cdx-hero-cell{display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--cdx-deep);border:1px solid var(--cdx-line);border-radius:6px;padding:6px 2px}
 .cdx-hero-cell canvas{width:72px;height:auto}
@@ -76,6 +80,7 @@ body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 .cdx-slot{color:var(--cdx-ink)}
 .cdx-slot + .cdx-slot{margin-top:2px}
 
+/* 数值区：好感进度条、饱腹条、今日好感与抚摸次数条；.cdx-steps 是五个解锁点清单（已达成转青色） */
 .cdx-aff{padding:9px 10px;background:var(--cdx-deep);border:1px solid var(--cdx-line);border-radius:6px;display:flex;flex-direction:column;gap:6px}
 .cdx-aff-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .cdx-aff-h b{color:var(--cdx-gold);font-size:14px}
@@ -92,12 +97,14 @@ body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 .cdx-steps li b{color:inherit;min-width:38px}
 .cdx-steps li.cdx-done{color:var(--cdx-teal)}
 
+/* 操作区：跟随开关按钮（未解锁时置灰并给出提示文字） */
 .cdx-ops{display:flex;align-items:center;gap:8px}
 .cdx-btn{border:1px solid var(--cdx-line);background:#2a303b;color:var(--cdx-ink);border-radius:4px;padding:7px 12px}
 .cdx-btn:hover:not(:disabled){background:#354052;border-color:var(--cdx-gold)}
 .cdx-btn:disabled{opacity:.5;cursor:not-allowed}
 .cdx-btn.cdx-act{background:var(--cdx-teal);border-color:#4e9c90;color:#12201f;font-weight:700}
 .cdx-hint{color:var(--cdx-muted);font-size:11px}
+/* 头饰换装区：一排可点的头饰预览（当前佩戴的描金边）；未解锁时显示 .cdx-lock 虚线提示 */
 .cdx-wear{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 10px;background:var(--cdx-deep);border:1px solid var(--cdx-line);border-radius:6px}
 .cdx-wear-h{width:100%;color:var(--cdx-muted);font-size:11px}
 .cdx-wear-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 6px;background:transparent;border:1px solid var(--cdx-line);border-radius:5px;color:var(--cdx-muted);font-size:11px}
@@ -118,8 +125,12 @@ body:has(#mpOfflineShade:not([hidden])) #catDexRoot{display:none}
 #wheel .cdx-wk{fill:#ffd76e;font:600 12px ui-monospace,Consolas,"Courier New",monospace;
   letter-spacing:1px;pointer-events:none}
 
+/* 窄屏适配：入口按钮挪到右上并按安全区下移、点击区加大到 44px；图鉴格子改单列、姿态图改两列 */
 @media(max-width:650px){
-  #catDexRoot #catDexBtn{left:8px;top:132px}
+  #catDexRoot #catDexBtn{left:auto;right:8px;top:calc(60px + env(safe-area-inset-top));min-height:44px}
+  body:has(#mpRoot :is(#mpBoard,#mpNotice,#mpTask,#mpPortal,#mpOnline,#mpForum,#mpPulse,#mpChat,#mpGuard):not([hidden])) #catDexRoot #catDexBtn{display:none}
+  #catDexRoot .cdx-x{min-width:44px;min-height:44px}
   .cdx-grid{grid-template-columns:1fr}
   .cdx-hero{grid-template-columns:repeat(2,1fr)}
 }
+

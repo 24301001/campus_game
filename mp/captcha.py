@@ -36,6 +36,7 @@ TICKET_TTL = 900         # 过关票据 15 分钟内可用于注册
 _MASK_CACHE: dict[int, Image.Image] = {}
 
 
+# 生成并缓存拼图块形状遮罩：圆角方块加右侧圆形凸起，先放大绘制再缩小以保证边缘平滑
 def _mask(scale: int = 4) -> Image.Image:
     """拼图块形状：圆角方块 + 右边一个圆凸起。放大 4 倍画，缩回来边缘才干净。"""
     cached = _MASK_CACHE.get(scale)
@@ -53,6 +54,7 @@ def _mask(scale: int = 4) -> Image.Image:
     return m
 
 
+# 加载背景素材：读取 assets 下的 landmark-*.png 实景渲染图，没有素材时退化生成渐变背景
 def _load_sources(assets_dir: Path) -> list[Image.Image]:
     """背景素材：只用校园实景渲染图，缩到统一尺寸缓存起来（8 张，约 2 MB）。"""
     images = []
@@ -72,6 +74,7 @@ def _load_sources(assets_dir: Path) -> list[Image.Image]:
     return images
 
 
+# 从素材图中随机缩放并裁切出画布大小的背景图
 def _background(img: Image.Image) -> Image.Image:
     """从素材里随机裁一块、轻微缩放，凑成画布大小。"""
     src_w, src_h = img.size
@@ -84,18 +87,21 @@ def _background(img: Image.Image) -> Image.Image:
         (CANVAS_W, CANVAS_H), Image.Resampling.LANCZOS)
 
 
+# 把图像编码为 PNG 的 base64 data URL
 def _png(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+# 把图像编码为 JPEG 的 base64 data URL
 def _jpg(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=82, optimize=True, progressive=True)
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
+# 生成一道拖动拼图题目：随机选背景与缺口位置，切出拼图块并压暗缺口，答案 target 只留给服务端
 def make_challenge(assets_dir: Path, sources: list[Image.Image] | None = None) -> dict:
     """出一题。答案（target）只返回给调用方存库，不下发给浏览器。"""
     sources = sources or _load_sources(assets_dir)
@@ -141,11 +147,13 @@ def make_challenge(assets_dir: Path, sources: list[Image.Image] | None = None) -
     }
 
 
+# 返回去掉答案 target 后的公开题目数据，用于下发给浏览器
 def public_view(challenge: dict) -> dict:
     """去掉答案之后的版本，返回给浏览器。"""
     return {k: challenge[k] for k in ("id", "w", "h", "pieceW", "pieceH", "y", "bg", "piece", "ttl")}
 
 
+# 校验拖动轨迹是否像人手：检查点数、时长、拖动距离、回退次数以及终点是否与回传横坐标一致
 def trail_ok(trail, final_x: float) -> bool:
     """拖动轨迹像不像人手。只挡最荒唐的：瞬移、没动、来回抽搐。
 
@@ -179,6 +187,7 @@ def trail_ok(trail, final_x: float) -> bool:
     return True
 
 
+# 校验用户答案：检查用时、横向误差是否在容差内以及轨迹是否合理，返回是否通过及提示语
 def check_answer(target: int, x: float, trail, spent_ms: float) -> tuple[bool, str]:
     """spent_ms = 从拿到题到松手的毫秒数。"""
     if spent_ms < 500:
@@ -190,9 +199,11 @@ def check_answer(target: int, x: float, trail, spent_ms: float) -> tuple[bool, s
     return True, ""
 
 
+# 生成一张一次性的随机票据（通过验证后用于注册）
 def new_ticket() -> str:
     return secrets.token_urlsafe(24)
 
 
+# 返回当前 Unix 时间戳（秒）
 def now() -> float:
     return time.time()

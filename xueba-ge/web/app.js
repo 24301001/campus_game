@@ -13,7 +13,7 @@
 
 const $ = (id) => document.getElementById(id);
 const S = { token: "", user: null, session: "", course: "", refs: [], streaming: false,
-            name: "学霸姐", stick: true, mem: null, lastRef: null,
+            name: "学霸姐", stick: true, mem: null, lastRef: null, lastSessions: [],
             shot: null, fromPhoto: false, vision: null };
 // NL：SSE 分帧的空行、正文换行都用它拼。写转义符迟早被工具链吃掉一次（本项目已经踩过四次）。
 const NL = String.fromCharCode(10), NL2 = NL + NL;
@@ -88,8 +88,37 @@ async function enter() {
   // 后端在 login 时会给一条全新的空会话，所以判据用"最近一条有内容的会话"，不用它。
   const last = $("sessions").querySelector("li[data-id]");
   if (last && last.dataset.id !== S.session) await openSession(last.dataset.id);
+  showRecap();
   $("q").focus();
 }
+
+/* 进门的「小纸条」：上次问的是哪道题、要不要接着聊。
+   有历史才出现；点按钮或开始打字就收起来，它只是开场，不挡聊天。 */
+function recapWhen(sec) {
+  const n = Number(sec || 0);
+  if (!n) return "";
+  const d = new Date(n * 1000), now = new Date();
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  if (sameDay(d, now)) return "今天";
+  if (sameDay(d, new Date(now.getTime() - 86400000))) return "昨天";
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+}
+function showRecap() {
+  const el = $("recap");
+  if (!el) return;
+  const last = (S.lastSessions || [])[0] || null;
+  const questions = Number((S.mem || {}).questions || 0);
+  if (!last && !questions) { el.classList.add("hidden"); return; }
+  const parts = [];
+  if (last) {
+    parts.push("上次（" + recapWhen(last.last_at || last.created_at) + "）你问的是「"
+      + (last.title || "一段没起名的对话") + "」");
+  }
+  if (questions) parts.push((parts.length ? "前后" : "你之前") + "一共问过 " + questions + " 次");
+  $("recapText").textContent = parts.join("，") + "。要接着上次聊，还是换个话题？";
+  el.classList.remove("hidden");
+}
+function hideRecap() { const el = $("recap"); if (el) el.classList.add("hidden"); }
 /* 推荐问题：必须**点了真能引到资料**。原来这六条全是计网/OS/数据结构/数据库的假语料题，
    那四门 2026-09-20 下架后就变成"点一下只会承认没教材"的死按钮。2026-09-21 五本真教材
    入库后换成逐条实测都能命中的（三条课本原文、一条真题、一条复习规划）。
@@ -114,6 +143,7 @@ function relTime(sec) {
 async function loadSessions() {
   const r = await api("/xbg/api/sessions");
   const list = r.sessions || [];
+  S.lastSessions = list;
   $("sessions").innerHTML = "";
   for (const s of list) {
     const li = document.createElement("li");
@@ -184,6 +214,7 @@ async function delSession(sid) {
    库里就多一条 0 消息的"（未命名）"空壳 —— 列表越点越长，
    删掉一条又立刻补一条，看着就像删除没生效。 */
 async function newChat() {
+  hideRecap();
   if (S.streaming) { say("wait"); return; }
   S.session = ""; S.refs = [];
   clearLog(); $("empty").classList.remove("hidden");
@@ -212,6 +243,7 @@ function renderMemory() {
   if (btn) btn.disabled = !m.memory && !m.paused;
 }
 async function openSession(sid) {
+  hideRecap();
   if (S.streaming) { say("wait"); return; }
   S.session = sid;
   [...$("sessions").children].forEach(x => x.classList.toggle("on", x.dataset.id === sid));
@@ -766,6 +798,7 @@ function newAnswer() {
 async function send() {
   const q = $("q").value.trim();
   if (!q || S.streaming) return;
+  hideRecap();
   const fromImage = S.fromPhoto;         // 这段字是认出来的（用户改过几个字也仍然是认出来的）
   S.fromPhoto = false;
   S.streaming = true;
@@ -899,6 +932,17 @@ document.addEventListener("paste", (e) => {
   if (f) loadShot(f);
 }));
 $("btnNew").onclick = () => newChat();
+$("recapGo").onclick = async () => {
+  hideRecap();
+  const last = (S.lastSessions || [])[0];
+  if (last && S.session !== last.id) await openSession(last.id);
+  $("q").focus();
+};
+$("recapNew").onclick = async () => {
+  hideRecap();
+  await newChat();
+  $("q").focus();
+};
 $("btnCampus").onclick = returnToCampus;
 $("gateCampus").onclick = (e) => { e.preventDefault(); returnToCampus(); };
 $("btnReload").onclick = () => loadSessions();

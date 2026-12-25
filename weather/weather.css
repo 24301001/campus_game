@@ -27,6 +27,7 @@
   font: 12px/1.5 system-ui, "Microsoft YaHei", sans-serif;
   user-select: none;
 }
+/* 行布局：每行以 .wx-cap 作标题，下面跟一排选项按钮；按钮悬停金边、键盘焦点金框、选中时实心金底 */
 .wx-panel .wx-row {
   display: flex;
   flex-wrap: wrap;
@@ -66,6 +67,7 @@
   color: var(--wx-gold);
   font-weight: 400;
 }
+/* 底部状态行：显示当前季节/天气，右侧是强度滑杆（.wx-int，靠右排列） */
 .wx-panel .wx-now {
   display: flex;
   align-items: center;
@@ -91,4 +93,34 @@
 @media (max-width: 720px) {
   .wx-panel { width: 190px; top: 58px; right: 8px; padding: 7px 8px; }
   .wx-panel button { padding: 3px 6px; }
+}
+
+/* ---------- 左下角「地图亮度」滑条 ----------
+   只改地图画布曝光，不动 DOM UI；z-index 压在游戏房间遮罩（200）下面，
+   进冰火人/其他全屏地图功能时和地图按钮一起被盖住。 */
+#wxBright{
+  position:fixed;left:14px;bottom:14px;z-index:12;
+  display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:10px;
+  background:rgba(12,18,26,.46);color:#cfe0f2;
+  font:12px/1.35 ui-monospace,Consolas,"Courier New",monospace;letter-spacing:.4px;
+  text-shadow:0 1px 0 #000,0 0 8px rgba(0,0,0,.8);
+  backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+  box-shadow:0 2px 10px rgba(0,0,0,.22);pointer-events:auto;
+}
+/* 亮度条内部：左侧标签不拦鼠标、中间滑杆可拖、右侧显示百分比数值 */
+#wxBright label{color:#a9bbcf;white-space:nowrap;pointer-events:none}
+#wxBright input[type=range]{
+  pointer-events:auto;cursor:pointer;margin:0;width:118px;height:20px;
+  accent-color:#ffd76e;background:transparent;
+}
+#wxBright input[type=range]:focus-visible{outline:1px solid #ffd76e;outline-offset:2px}
+/* 右侧百分比数值：固定宽度右对齐、金色加粗 */
+#wxBright b{min-width:38px;text-align:right;color:#ffd76e;font-weight:600}
+/* 进小游戏房间、剧情房间，或其它全屏弹窗（#fbwgShade）打开时隐藏亮度条 */
+body.ctr-on #wxBright,body.story-room-on #wxBright{display:none}
+body:has(#fbwgShade:not([hidden])) #wxBright{display:none}
+/* 窄屏适配：底边让出手机安全区，滑杆缩短、内边距与字号收小 */
+@media (max-width:560px){
+  #wxBright{left:10px;bottom:calc(14px + env(safe-area-inset-bottom));padding:5px 8px;font-size:11px}
+  #wxBright input[type=range]{width:88px}
 }

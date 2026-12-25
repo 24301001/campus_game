@@ -89,8 +89,8 @@ public class AgentLlmClient {
             String raw = response.body();
             if (!response.isOk()) {
                 log.error("算法哥调用大模型失败：status={}, body={}", response.getStatus(), raw);
-                throw new BusinessException("算法哥暂时联系不上大模型（HTTP " + response.getStatus()
-                        + "），检查一下 application.yml 里 agent.llm 的配置");
+                throw new BusinessException("算法哥这会儿连不上大模型（HTTP " + response.getStatus()
+                        + "），等会儿再试。");
             }
 
             JSONObject json = JSONUtil.parseObj(raw);
@@ -103,11 +103,9 @@ public class AgentLlmClient {
             JSONObject message = choices.getJSONObject(0).getJSONObject("message");
             String content = message.getStr("content");
             if (StrUtil.isBlank(content)) {
-                // 推理类模型有时把内容放在 reasoning_content
-                content = message.getStr("reasoning_content");
-            }
-            if (StrUtil.isBlank(content)) {
-                throw new BusinessException("大模型返回了空内容，换个说法再问一次");
+                // reasoning_content 是模型的内部思考，不是给用户看的答复
+                log.error("大模型只返回了 reasoning_content，没有正式回复：{}", raw);
+                throw new BusinessException("刚才没组织好语言，你再问一次。");
             }
             return content.trim();
 

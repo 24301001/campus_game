@@ -40,7 +40,7 @@ mybatis-plus:
       logic-not-delete-value: 0
 
 jwt:
-  secret: coding-platform-secret-key-2024
+  secret: ${JWT_SECRET}
   expiration: 86400000
 
 judge:
@@ -71,7 +71,7 @@ email:
     # 验证链接过期时间（分钟）
     expiration-minutes: 10
     # 前端验证页面地址
-    frontend-url: "http://localhost:3000/verify-email"
+    frontend-url: ${VERIFY_FRONTEND_URL}
 
 # 算法哥（第五个智能体）配置
 # base-url 填服务地址即可（工具会自动补 /v1/chat/completions），也可直接填完整的 chat/completions 地址
@@ -83,9 +83,9 @@ email:
 # 留空 api-key 则算法哥只能给出确定性的原始数据，不能开口讲解
 agent:
   llm:
-    base-url: "https://api.deepseek.com"
-    api-key: "sk-4a243abbdece4a3aa4468f64307d6e16"
-    model: "deepseek-chat"
+    base-url: "${AGENT_LLM_BASE_URL:https://api.deepseek.com}"
+    api-key: "${AGENT_LLM_API_KEY:}"
+    model: "${AGENT_LLM_MODEL:deepseek-chat}"
     temperature: 0.6
     timeout: 60000
   # 算法哥的「联网」通道（可选）——找类似题时的补充，题库内没挂到同类题才去网上翻。

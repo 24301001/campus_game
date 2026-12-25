@@ -119,6 +119,17 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+async def read_json(req: Request) -> dict:
+    """请求体必须是 JSON 对象。格式错返回 400，别让 JSONDecodeError 冒成 500。"""
+    try:
+        body = await req.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(400, "请求体不是合法 JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(400, "请求体必须是 JSON 对象")
+    return body
+
+
 # ---------------- 账号 ----------------
 def _authed(payload: dict, uid: int) -> JSONResponse:
     """把响应变成 JSONResponse 才能 set_cookie。
@@ -133,7 +144,7 @@ def _authed(payload: dict, uid: int) -> JSONResponse:
 
 @app.post("/api/register")
 async def register(req: Request):
-    body = await req.json()
+    body = await read_json(req)
     try:
         uid = db.create_user(str(body.get("nick", "")), str(body.get("password", "")))
     except db.AuthError as exc:
@@ -145,7 +156,7 @@ async def register(req: Request):
 
 @app.post("/api/login")
 async def login(req: Request):
-    body = await req.json()
+    body = await read_json(req)
     uid = db.verify(str(body.get("nick", "")), str(body.get("password", "")))
     if uid is None:
         raise HTTPException(401, "昵称或密码不对")
@@ -259,7 +270,7 @@ async def chat(req: Request, uid: int = Depends(need_user)):
         raise HTTPException(413, f"请求体过大（{int(cl) / 1048576:.1f} MB，上限 "
                                  f"{CHAT_BODY_CAP / 1048576:g} MB）—— 缩略图该是前端压过的，"
                                  "这里不该出现原图")
-    body = await req.json()
+    body = await read_json(req)
     q = str(body.get("question", "")).strip()
     if not q:
         raise HTTPException(400, "问题不能为空")

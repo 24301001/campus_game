@@ -17,6 +17,53 @@ import { getTagList } from '@/api/tag'
 
 const MAX_LEN = 40          // 超过这个长度多半是在聊天，不是在指挥他干活
 
+/** 明显跑题的生活类请求：前端别抢，交给后端算法哥统一回复「跑题了」 */
+const OFFTOPIC_RE = /(红烧肉|菜谱|做饭|吃什么|天气|电影|电视剧|旅游|女朋友|男朋友|恋爱|分手|笑话|唱歌|写诗|作文|论文|翻译|股票|基金|新闻|政治|游戏|原神|王者荣耀)/
+
+/* ---------------- 跨页面的对话焦点 ----------------
+   算法哥让前端跳到某道题后，用户可能回到聊天页再问「收藏该题」。
+   sessionStorage 记住这次由他打开/找到的题，下一次发消息时带给后端；
+   只消费一次，避免旧题一直压着新的上下文。 */
+const FOCUS_KEY = 'agent_focus_problem_id'
+
+export function rememberOpenedProblem(problemId, userId = null) {
+  const id = Number(problemId)
+  if (!id || id <= 0) return
+  try {
+    sessionStorage.setItem(FOCUS_KEY, JSON.stringify({
+      id,
+      userId: userId == null ? null : String(userId),
+      at: Date.now()
+    }))
+  } catch (e) {
+    // 隐私模式禁用 storage 时就不记，不影响正常聊天
+  }
+}
+
+export function consumeRememberedProblem(userId = null) {
+  try {
+    const raw = sessionStorage.getItem(FOCUS_KEY)
+    if (!raw) return null
+    sessionStorage.removeItem(FOCUS_KEY)
+    const data = JSON.parse(raw)
+    if (!data || !data.id) return null
+    // 换账号了就作废
+    if (data.userId != null && userId != null && String(data.userId) !== String(userId)) return null
+    // 半小时还没用上，就不当成「刚才打开的题」了
+    if (data.at && Date.now() - data.at > 30 * 60 * 1000) return null
+    const id = Number(data.id)
+    return id > 0 ? id : null
+  } catch (e) {
+    return null
+  }
+}
+
+/** 跳转路径里带 /problem/123 就顺手记成对话焦点 */
+export function rememberProblemPath(path, userId = null) {
+  const match = String(path || '').match(/\/problem\/(\d+)/)
+  if (match) rememberOpenedProblem(match[1], userId)
+}
+
 const ACTIONS = [
   // ---------- 今日战报：不跳页，就在对话里用真实数据给你报一遍 ----------
   { id: 'today-report', reply: '行，今天干了啥我给你翻一遍。',
@@ -131,6 +178,29 @@ function normWord(text) {
   return String(text).replace(/\s+/g, '').toLowerCase()
 }
 
+/** 「第三题 / 第十二题 / 第一百零五题」里的中文数字 → 阿拉伯数字 */
+const CN_DIGITS = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
+function parseCnNumber(text) {
+  if (!text) return null
+  let total = 0
+  let current = 0
+  for (const ch of text) {
+    if (CN_DIGITS[ch] !== undefined) {
+      current = CN_DIGITS[ch]
+    } else if (ch === '十') {
+      total += (current || 1) * 10
+      current = 0
+    } else if (ch === '百') {
+      total += (current || 1) * 100
+      current = 0
+    } else {
+      return null
+    }
+  }
+  total += current
+  return total > 0 ? total : null
+}
+
 /* ---------------- 按题库分类「筛」题 ----------------
    题库页顶上那排分类标签（算法 / 数据结构 / 动态规划…）点一下就能筛。
    这里让「打开算法题」这类话等价于点那个标签：跳到题库并把该分类选中，
@@ -200,16 +270,18 @@ const ASK_VERBS = ['来', '给', '找', '换', '要', '推荐', '挑']
 /** 「让他替我写」的说法（长的排前面，剥词时先剥长的） */
 const WRITE_PHRASES = [
   '你给我写', '帮我实现', '写一下这题', '做一下这题', '帮我写', '帮我做', '帮我编', '帮我搞',
-  '替我写', '你写吧', '你来写', '直接写', '直接给', '给我写', '给我代码',
-  '写一份', '写出来', '实现一下'
+  '替我写', '你写吧', '你来写', '直接写', '直接给', '给我写', '给我代码', '把代码给我',
+  '代码给我', '代码发我', '写一份', '写出来', '实现一下'
 ]
-/** 「投降」的说法：配上题目上下文，也算让他写 */
-const GIVE_UP_PHRASES = [
-  '我不会', '不会做', '不会写', '不会这道', '不会这题', '不会这道题',
-  '这题不会', '这道题不会', '这个题不会', '写不出来', '做不出来', '做不来', '写不出'
+/** 明确要「完整 / 可提交代码」的说法：只有这些才直接代写，光说「代码」「答案」不算 */
+const COMPLETE_CODE_PHRASES = [
+  '完整可运行代码', '完整可提交代码', '可提交的代码', '可提交代码', '能提交的代码',
+  '完整代码', '代码答案', '标准代码', '最优代码', '正确代码', 'ac代码', 'ac 代码'
 ]
-/** 光提「代码 / 答案」也算要代码 */
-const WRITE_HINTS = ['代码', '答案']
+/** 要思路 / 认怂的说法：默认只走分级提示，不能直接甩完整代码 */
+const HINT_ONLY_RE = /(伪代码|思路|提示|骨架|方向|怎么想|怎么做|怎么写|咋写|没思路|不懂|没懂|想不出来|卡住|卡了|不会|写不出来|做不出来|做不来|写不出)/
+/** 他明确点名要完整代码 / 直接让我写，才允许越过提示 */
+const EXPLICIT_SOLVE_RE = /(你写吧|你来写|直接写|直接给|完整代码|可提交|能提交|给我代码|代码给我|代码发我|把代码|给我答案)/
 
 /** 平台支持的编程语言 + 常见叫法。
     顺序就是优先级：单独的 c 放最后 —— 它太短，「javascript」「cpp」里都有 c，
@@ -226,7 +298,7 @@ const LANG_TOKEN = 'javascript|python|c\\+\\+|cpp|c语言|js|node|java|py|c'
 /** 「用 Python 写」「c 写」里的语言部分 —— 先剥掉，剩下的才是「帮我写 + 题名」。
     第一支也顺手覆盖平台不支持的语言（「用 go 写」），免得残渣污染题名。 */
 const LANG_STRIP_RE = new RegExp(
-  '(用|使用|拿|以)\\s*[a-z+#]{1,12}(语言)?|(' + LANG_TOKEN + ')(语言)?\\s*(写|来写|实现)',
+  '(用|使用|拿|以)\\s*[a-z+#]{1,12}\\d*(语言)?|(' + LANG_TOKEN + ')(语言)?\\s*(写|来写|实现)',
   'gi'
 )
 
@@ -262,6 +334,8 @@ function pickTitle(raw) {
     rest = rest.replace(/(这道题|这题|那道题|那题)$/, '')
     if (rest.length < 2 || rest.length > 20) continue
     if (/(这道题|这题|那道题|那题|一道题|一题|道题|个题)/.test(rest)) continue
+    // 「给我伪代码」「给我完整代码」剥完只剩泛词，不是题名
+    if (/^(伪代码|思路|提示|骨架|方向|代码|答案|完整|正确|完整版|可运行|可提交|题目|这道题|这个题|这题|那道|那个|这个|解法|写法|实现|一下|一份|一个|的)+$/.test(rest)) continue
     return rest
   }
   return null
@@ -300,28 +374,37 @@ function parseFind(raw, t) {
 function pickWriteTarget(raw, hit) {
   let rest = raw.split(hit).join('')
   rest = rest.replace(/[，。！？、,.!?~：:；;\s]/g, '')
-  // 前面粘着的「我不会 / 帮我 / 给我 / 麻烦」
-  rest = rest.replace(/^(不会|没能|没|不|帮我|替我|给我|麻烦|请|来|要|想|我|你)+/g, '')
+  // 前面粘着的「我不会 / 帮我 / 给我 / 麻烦 / 把」
+  rest = rest.replace(/^(不会|没能|没|不|帮我|替我|给我|麻烦|请|来|要|想|我|你|把|给)+/g, '')
   // 动词残留：「我不会写爬楼梯」里剩下的那个「写」
   rest = rest.replace(/^(写|做|编|实现|完成|给出|来|搞)+/g, '')
   // 后面的指代和量词
   rest = rest.replace(/(这道题|这个题目|这个题|这题|这道|一道题|一道|一个|一下|一份|问题|题目|题|吧|了|的)+$/g, '')
-  rest = rest.replace(/^(这道题|这个题目|这个题|这题|这道|一道题|一道|一个|一下|一份|的)+/g, '')
+  rest = rest.replace(/^(这道题|这个题目|这个题|这题|这道|一道题|一道|一个|一下|一份|个|的)+/g, '')
   // 「用 c 写」剥完语言后会剩个「写」尾巴（「最长递增写」），去掉
   rest = rest.replace(/(写|做|实现|编|来写)+$/g, '')
   rest = rest.replace(/的$/g, '')
+  // 「给我完整代码」剥完只剩「完整」——这种泛词不是题名，不能拿去题库里查
+  if (/^(完整|正确|完整版|可运行|可提交|能跑|标准|最优|代码|答案|题目|这道题|这个题|这题|伪代码|思路|解法|写法|实现|一下|一份|一个|这|那|当前|现在|把|给|的)+$/.test(rest)) {
+    return null
+  }
   if (rest.length < 2 || rest.length > 20) return null
   return rest
 }
 
 /** 「帮我写 / 我不会这题」→ 让他把这道题的代码直接写出来。
     也可以顺带指定语言：「用 Python 写爬楼梯」。 */
-function parseWrite(raw, t) {
+function parseWrite(raw, t, ctx = {}) {
+  // 代写动作只针对平台题目：当前已经打开题目时允许「我不会，你写吧」；
+  // 没有题目上下文、又没提「题」的（如「帮我写个快速排序」）交给后端当普通对话回答
+  if (!ctx.hasProblem && !/(题|problem|第\s*\d+)/.test(raw)) return null
   // 先把「用 python」这类语言片段摘掉，剩下的才是「帮我写 + 题名」
   const cleaned = raw.replace(LANG_STRIP_RE, '')
+  // 「不会写 / 给点思路 / 伪代码」是在要台阶，不是要成品代码；
+  // 只有他明确说「完整代码 / 你写吧」才越过提示。
+  if (HINT_ONLY_RE.test(cleaned) && !EXPLICIT_SOLVE_RE.test(cleaned)) return null
   const hit = WRITE_PHRASES.find((w) => cleaned.includes(w))
-    || GIVE_UP_PHRASES.find((w) => cleaned.includes(w))
-    || WRITE_HINTS.find((w) => cleaned.includes(w))
+    || COMPLETE_CODE_PHRASES.find((w) => cleaned.includes(w))
     || (/^(写|做|实现)(一下|一份|个)?(?!的|完|了)/.test(cleaned) ? '写' : null)
   if (!hit) return null
 
@@ -464,6 +547,9 @@ export function parseAction(text, ctx = {}) {
   if (!raw || raw.length > MAX_LEN) return null
   const t = raw.toLowerCase()
 
+  // 明显跑题的生活类请求：不在前端找题/代写里猜，直接交给后端算法哥
+  if (OFFTOPIC_RE.test(t) && !/(题|problem|算法|代码|编程)/.test(t)) return null
+
   // 「把性别改成女」「改密码」「邮箱改成 x@y.com」「头像换成 https://…」这类改资料的话，
   // 交给后端算法哥去解析和落库，别被下面的「设置」「改密码」这些词抢去跳页面。
   if (/(性别|位置|所在地|地区|城市|加入时间|注册时间|入驻时间|昵称|简介|个性签名|签名|邮箱|头像|密码|用户名|账号名)/.test(t)
@@ -479,11 +565,11 @@ export function parseAction(text, ctx = {}) {
     return null
   }
 
-  // 「帮我把这题收藏了」「收藏一下第 5 题」是让算法哥动手收藏，放行给后端；
+  // 「帮我把这题收藏了」「收藏爬楼梯」「取消收藏第 5 题」都是让算法哥动手，放行给后端；
   // 「我的收藏 / 收藏夹」还是在看列表，照旧跳个人主页，所以把它们排除掉。
   if (/(收藏|收一下|加收藏)/.test(t)
-      && /(帮我|替我|给我|把|给|收藏一下|收藏下|收一下|加收藏|取消收藏|收藏了|收藏第|收藏\d)/.test(t)
-      && !/(我的收藏|收藏夹|收藏的题|收藏的题目|收藏列表|看收藏)/.test(t)) {
+      && !/(我的收藏|收藏夹|收藏的题|收藏的题目|收藏列表|看收藏|看看收藏|打开收藏)/.test(t)
+      && !/^(去|打开|看看|看下|看一下)/.test(t)) {
     return null
   }
 
@@ -493,13 +579,17 @@ export function parseAction(text, ctx = {}) {
     return null
   }
 
-  // 「打开第 207 题」「去做 12 号题」这种带题号的
-  const num = t.match(/(\d{1,5})/)
-  if (num && /(打开|做|写|去|来|切|进)/.test(t) && /(题|problem)/.test(t)) {
+  // 「打开第 207 题」「去做 12 号题」「打开第三题」「第十二题」都认
+  const arabic = t.match(/第\s*(\d{1,5})\s*[道号]?题/)
+    || t.match(/(\d{1,5})\s*[道号]题/)
+    || t.match(/problem\s*(\d{1,5})/)
+  const chinese = t.match(/第([零〇一二两三四五六七八九十百]{1,6})\s*[道号]?题/)
+  const problemNo = arabic ? Number(arabic[1]) : (chinese ? parseCnNumber(chinese[1]) : null)
+  if (problemNo && /(打开|做|写|去|来|切|进|看看|看一下|跳)/.test(t) && /(题|problem)/.test(t)) {
     return {
       id: 'open-problem',
-      path: `/problem/${num[1]}`,
-      reply: `第 ${num[1]} 题给你摊开了，写完直接交。`
+      path: `/problem/${problemNo}`,
+      reply: `第 ${problemNo} 题给你摊开了，写完直接交。`
     }
   }
 
@@ -524,7 +614,7 @@ export function parseAction(text, ctx = {}) {
   }
 
   // 固定动作都没命中 → 先看是不是让我「直接写」，再看是不是让我去题库里找题
-  const write = parseWrite(raw, t)
+  const write = parseWrite(raw, t, ctx)
   if (write) return write
   return parseFind(raw, t)
 }

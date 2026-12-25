@@ -17,7 +17,7 @@
   if (window.MPFbwg) return;
 
   const F = window.MPFbwg = {
-    ver: "20261113-fbwg4",
+    ver: "20261214-touch1",
     plaza: null,                 // { x, y } 下沉广场中心世界坐标
     door: null,                  // { x, y } 双元素门世界坐标（圆盘北侧）
     open: false
@@ -134,37 +134,52 @@
   function buildUI() {
     if (shade) return;
     const root = document.getElementById("mpRoot") || document.body;
-    tip = el("div", "fbwg-tip");
+    tip = el("button", "fbwg-tip");
+    tip.type = "button";
+    tip.onclick = openPanel;
     tip.id = "fbwgTip";
     tip.hidden = true;
     tip.appendChild(el("b", null, "I"));
-    tip.appendChild(document.createTextNode(" 进森林冰火人 · 元素庙"));
+    tip.appendChild(document.createTextNode("进入森林冰火人"));
     root.appendChild(tip);
 
     shade = el("div", "fbwg-shade");
     shade.id = "fbwgShade";
+    shade.setAttribute("role", "dialog");
+    shade.setAttribute("aria-modal", "true");
+    shade.setAttribute("aria-label", "森林冰火人");
+    shade.tabIndex = -1;
     shade.hidden = true;
     const panel = el("section", "fbwg-panel");
     const head = el("header", "fbwg-head");
-    head.appendChild(el("h2", null, "森林冰火人 · 元素庙"));
-    const close = el("button", "fbwg-close", "离开元素庙（Esc）");
+    head.appendChild(el("h2", null, "森林冰火人"));
+    const close = el("button", "fbwg-close", "退出");
     close.type = "button";
-    close.addEventListener("click", closePanel);
+    close.title = "离开元素庙 (Esc)";
+    close.onclick = closePanel;
     head.appendChild(close);
     const body = el("div", "fbwg-body");
     body.id = "fbwgBody";
-    if (window.MPFbwgBoard) window.MPFbwgBoard.mount(body);
+    if (window.MPFbwgBoard) window.MPFbwgBoard.mount(body, head);
     else body.appendChild(el("p", "fbwg-note",
       "游戏内核还没加载（fbwg/game.js，M2 起）。M1 先把入口与壳搭好。"));
     panel.appendChild(head);
     panel.appendChild(body);
     shade.appendChild(panel);
-    root.appendChild(shade);
+    // 放到地图的层叠上下文外，避免天气、剧情按钮和页脚盖住操作区。
+    document.body.appendChild(shade);
+    shade.addEventListener("wheel", function (e) { e.stopPropagation(); }, { passive:true });
   }
+  let returnFocus = null;
   function openPanel() {
+    if (F.open) return;
     buildUI();
+    returnFocus = document.activeElement;
+    if (typeof keys !== "undefined") for (const k in keys) keys[k] = 0;
+    document.body.classList.add("fbwg-active");
     shade.hidden = false;
     F.open = true;
+    shade.focus({preventScroll:true});
     if (window.MPFbwgBoard && window.MPFbwgBoard.open) window.MPFbwgBoard.open();
     tick();
   }
@@ -172,6 +187,9 @@
     if (!shade) return;
     shade.hidden = true;
     F.open = false;
+    document.body.classList.remove("fbwg-active");
+    if (returnFocus && returnFocus.isConnected) returnFocus.focus({preventScroll:true});
+    returnFocus = null;
     if (window.MPFbwgBoard && window.MPFbwgBoard.close) window.MPFbwgBoard.close();
     tick();
   }
@@ -193,19 +211,34 @@
     if (e.isComposing || e.keyCode === 229) return;
     const k = (e.key || "").toLowerCase();
     if (F.open) {
-      if (k === "escape") { closePanel(); return; }
+      if (k === "escape") {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (!window.MPFbwgBoard?.dismiss()) closePanel();
+        return;
+      }
+      if (k === "tab") {
+        const scope = window.MPFbwgBoard?.modal() || shade;
+        const buttons = Array.from(scope.querySelectorAll("button:not(:disabled):not([tabindex='-1'])"))
+          .filter(function (btn) { return btn.getClientRects().length; });
+        const idx = buttons.indexOf(document.activeElement);
+        if (buttons.length) buttons[idx < 0 ? 0 : (idx + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
+      if ((k === "enter" || k === " ") && e.target.tagName === "BUTTON") {
+        e.stopImmediatePropagation(); return;
+      }
       if (!e.repeat) forward(e, true);
       else { e.preventDefault(); e.stopImmediatePropagation(); }
       return;
     }
-    if (k === "i" && !e.repeat && near()) {
+    if (k === "i" && !e.repeat && near() && !e.target.closest?.("input,textarea,[contenteditable=true]")) {
       e.preventDefault();
       e.stopImmediatePropagation();
       openPanel();
     }
   }, true);
   window.addEventListener("keyup", function (e) {
-    if (F.open && !e.isComposing && e.keyCode !== 229) forward(e, false);
+    if (F.open && !e.isComposing && e.keyCode !== 229 && (e.key !== " " && e.key !== "Enter")) forward(e, false);
   }, true);
 
   F.openPanel = openPanel;

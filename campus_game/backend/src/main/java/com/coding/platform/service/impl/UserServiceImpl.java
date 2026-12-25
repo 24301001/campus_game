@@ -11,8 +11,10 @@ import com.coding.platform.exception.BusinessException;
 import com.coding.platform.mapper.ProblemMapper;
 import com.coding.platform.mapper.SubmitRecordMapper;
 import com.coding.platform.mapper.UserMapper;
+import com.coding.platform.service.LoginAttemptService;
 import com.coding.platform.service.UserService;
 import com.coding.platform.utils.JwtUtil;
+import com.coding.platform.utils.PasswordPolicy;
 import com.coding.platform.vo.LoginVO;
 import com.coding.platform.vo.UserStatsVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,31 +40,48 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Autowired
     private ProblemMapper problemMapper;
 
+    @Autowired
+    private LoginAttemptService loginAttemptService;
+
+    private static final String DUMMY_HASH =
+            "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
     @Override
-    public LoginVO login(LoginDTO loginDTO) {
+    public LoginVO login(LoginDTO loginDTO, String ip) {
+        loginAttemptService.check(loginDTO.getUsername(), ip);
+
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(User::getUsername, loginDTO.getUsername());
         User user = getOne(wrapper);
-        
-        if (user == null) {
-            throw new BusinessException("用户不存在");
+
+        boolean matched;
+        if (user != null) {
+            matched = passwordEncoder.matches(loginDTO.getPassword(), user.getPassword());
+        } else {
+            passwordEncoder.matches(loginDTO.getPassword(), DUMMY_HASH);
+            matched = false;
         }
-        
-        if (user.getStatus() == 0) {
-            throw new BusinessException("用户已被禁用");
+
+        if (!matched) {
+            loginAttemptService.fail(loginDTO.getUsername(), ip);
+            throw new BusinessException(400, "用户名或密码错误");
         }
-        
-        if (!passwordEncoder.matches(loginDTO.getPassword(), user.getPassword())) {
-            throw new BusinessException("密码错误");
+
+        if (user.getStatus() == null || user.getStatus() == 0) {
+            throw new BusinessException(403, "账号不可用，请联系管理员");
         }
-        
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole());
-        
+
+        loginAttemptService.success(loginDTO.getUsername(), ip);
+        String token = jwtUtil.generateToken(
+                user.getId(), user.getUsername(), user.getRole(), user.getTokenVersion());
+
         return new LoginVO(token, user.getId(), user.getUsername(), user.getNickname(), user.getRole());
     }
 
     @Override
     public void register(RegisterDTO registerDTO) {
+        PasswordPolicy.validate(registerDTO.getUsername(), registerDTO.getPassword());
+
         LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(User::getUsername, registerDTO.getUsername());
         if (count(wrapper) > 0) {
@@ -104,6 +123,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         
         user.setPassword(passwordEncoder.encode(newPassword));
+        user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
         updateById(user);
     }
 

@@ -14,6 +14,7 @@
     ctx.fillRect(x, y, w, h);
   }
 
+  //朝向，状态，动起来。表情
   function buildSprite(direction, mode, phase, emotion = "neutral") {
     const canvas = document.createElement("canvas");
     canvas.width = 18;
@@ -97,7 +98,7 @@
     }
     return canvas;
   }
-
+//场景图
   function drawScene(canvas, direction, mode, phase, emotion = "neutral") {
     if (!canvas) return;
     const g = canvas.getContext("2d");

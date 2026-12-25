@@ -14,10 +14,13 @@
 
    所有东西都是 DOM + canvas，不依赖任何图片文件。
    ================================================================ */
+// 立即执行函数：仅在 URL 带 ?story=1 时启用，对外暴露 window.StoryUI
 (function () {
   'use strict';
+  // 非剧情模式直接退出，不注入任何样式或代码
   if (!/[?&]story=1\b/.test(location.search)) return;
 
+  // 注入的样式表 CSS：对话框、立绘、章节标题卡、结局面板及移动端适配
   var CSS =
     '#storyDlgWrap{position:fixed;inset:0;z-index:150;display:none;}' +
     '#storyDlgWrap.on{display:block}' +
@@ -134,11 +137,13 @@
     'body.story-room-on #storyTaskPanel,body.story-room-on .story-marker,' +
     'body.story-room-on #storyQuest{opacity:0!important;pointer-events:none;transition:opacity .2s ease}';
 
+  // 创建 <style id="storyUiStyle"> 并挂到 <head>，把上面的 CSS 写入页面
   var styleEl = document.createElement('style');
   styleEl.id = 'storyUiStyle';
   styleEl.textContent = CSS;
   document.head.appendChild(styleEl);
 
+  // 创建 DOM 元素的快捷函数：输入标签名 tag、类名 cls、innerHTML 片段 html，返回新元素
   function mk(tag, cls, html) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -147,6 +152,7 @@
   }
 
   /* ---------- 立绘 ---------- */
+  // 立绘画框底层：输入 2D 上下文 g，绘制 96×96 深色渐变背景与细横纹，无返回值
   function frameStart(g) {
     var bg = g.createLinearGradient(0, 0, 0, 96);
     bg.addColorStop(0, '#1b2432');
@@ -155,6 +161,7 @@
     g.fillStyle = 'rgba(255,255,255,.028)';
     for (var y = 10; y < 96; y += 13) g.fillRect(0, y, 96, 1);
   }
+  // 立绘画框收尾：输入 g，叠加底部暗角渐变和双层金色描边，无返回值
   function frameEnd(g) {
     var fade = g.createLinearGradient(0, 62, 0, 96);
     fade.addColorStop(0, 'rgba(8,12,18,0)');
@@ -165,6 +172,7 @@
     g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 1;
     g.strokeRect(3.5, 3.5, 89, 89);
   }
+  // 由地图 NPC 精灵生成立绘：输入精灵绘制函数（或图像 sprFn），返回 96×96 canvas；裁头部 16 行放大 6 倍，取不到时画占位人形
   function portraitFromSprite(sprFn) {
     var c = document.createElement('canvas'); c.width = c.height = 96;
     var g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -185,6 +193,7 @@
     frameEnd(g);
     return c;
   }
+  // 生成玩家自己的立绘：读取 MP.look / MPLook 头像画进 96×96 canvas，取不到时画蓝色占位人形，返回 canvas
   function playerPortrait() {
     var c = document.createElement('canvas'); c.width = c.height = 96;
     var g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -204,8 +213,10 @@
   }
 
   /* ---------- 对话框 ---------- */
+  // 当前打开的对话框状态 { wrap, resolve, finish }，同一时间只允许一个
   var active = null;
 
+  // 弹出游戏式对话框：lines 为台词数组（字符串或 {who,name,tag,text,portrait,choices,instant,speed}），opts 可指定立绘/名字/语速/instant；返回 Promise，结果为所选选项 value、"done" 或 "cancel"
   function talk(lines, opts) {
     opts = opts || {};
     hideChapterCard();
@@ -250,6 +261,7 @@
     var youPortrait = opts.playerPortrait || playerPortrait();
     var lastNpcPortrait = null;
 
+    // 设置立绘：输入容器元素 el 与 canvas 源 src，src 为空则隐藏，否则替换子节点并显示
     function setPortrait(el, src) {
       if (!src) { el.classList.remove('on'); return; }
       if (el.firstChild !== src) {
@@ -259,6 +271,7 @@
       el.classList.add('on');
     }
 
+    // 渲染下一句台词：推进索引 idx，更新说话人、名字、标签、立绘与文本并启动打字机；索引越界则结束对话
     function renderLine() {
       idx++;
       if (idx >= norm.length) { finish('done'); return; }
@@ -295,6 +308,7 @@
       clearTimeout(timer);
       if (L.instant || opts.instant) { finishTyping(); return; }
       var speed = L.speed || opts.speed || 22;
+      // 打字机单步：每次多显示一个字，遇逗号类标点、句末标点、换行时停顿更久
       function step() {
         if (!typing) return;
         if (shown >= full.length) { finishTyping(); return; }
@@ -310,6 +324,7 @@
       step();
     }
 
+    // 立即结束当前句打字：显示全文；该句有 choices 时生成选项按钮，否则设置「点击继续 / 点击结束」文案
     function finishTyping() {
       typing = false;
       clearTimeout(timer);
@@ -319,6 +334,7 @@
         choicesShown = true;
         nextEl.style.display = 'none';
         L.choices.forEach(function (c) {
+          // 为每个选项生成按钮：点击后以 c.value（缺省 "done"）结束对话并兑现 Promise
           var b = mk('button', 'sd-choice' + (c.primary ? ' primary' : ''), c.label);
           b.type = 'button';
           b.addEventListener('click', function (e) {
@@ -332,6 +348,7 @@
       }
     }
 
+    // 推进对话：正在打字则先补全；选项展示中不响应；已是最后一句则结束，否则渲染下一句
     function advance() {
       if (typing) { finishTyping(); return; }
       if (choicesShown) return;
@@ -339,6 +356,7 @@
       renderLine();
     }
 
+    // 对话框键盘处理（捕获阶段）：Esc 取消、空格/回车推进，其余按键一律拦截防止边说话边走
     function onKey(e) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (/^F\d+$/.test(e.key || '')) return;
@@ -352,11 +370,13 @@
       e.stopImmediatePropagation();
     }
 
+    // 点击对话框（选项按钮除外）推进对话
     wrap.addEventListener('click', function (e) {
       if (e.target.closest && e.target.closest('.sd-choice')) return;
       advance();
     });
 
+    // 结束并关闭对话框：移除 DOM 与键盘监听，以 value 兑现 talk() 返回的 Promise
     function finish(value) {
       if (!active || active.wrap !== wrap) return;
       clearTimeout(timer);
@@ -374,10 +394,12 @@
     return promise;
   }
 
+  // 外部关闭当前对话框：输入结束值 value（默认 "cancel"）
   function close(value) {
     if (active && active.finish) active.finish(value || 'cancel');
   }
 
+  // 移除章节标题卡元素并去掉 body 上的 story-card-on 类
   function hideChapterCard() {
     var el = document.getElementById('storyChapterCard');
     if (el) { try { el.remove(); } catch (e) { } }
@@ -385,6 +407,7 @@
   }
 
   /* ---------- 章节标题卡 ---------- */
+  // 播放章节标题动画：info 含 no/title/place；同一章节每个会话只播一次，opts.force 可强制重播；约 3.1 秒后自动移除
   function chapterCard(info, opts) {
     opts = opts || {};
     /* v2：章节名改过一轮，换 key 让新名字的卡片能重新播一次。 */
@@ -415,6 +438,7 @@
     }, 3100);
   }
 
+  // 弹出结局面板：opts 可覆盖 tag/title/sub/html；返回面板元素，三个按钮分别执行继续逛逛、退出剧情、再玩一遍
   function ending(opts) {
     opts = opts || {};
     var wrap = document.createElement('div');
@@ -438,8 +462,11 @@
         '</div>' +
       '</div>';
     document.body.appendChild(wrap);
+    // 「继续逛逛」按钮：只移除结局面板
     wrap.querySelector('#seClose').onclick = function () { wrap.remove(); };
+    // 「退出剧情」按钮：移除面板并点击 #storyExit，找不到则跳回首页
     wrap.querySelector('#seExit').onclick = function () { wrap.remove(); var exit = document.getElementById('storyExit'); if (exit) exit.click(); else location.href = '/'; };
+    // 「再玩一遍」按钮：优先调用 Story.reset()，抛错则刷新页面
     wrap.querySelector('#seRestart').onclick = function () {
       try { if (window.Story && Story.reset) Story.reset(); else location.reload(); }
       catch (e) { location.reload(); }
@@ -447,11 +474,13 @@
     return wrap;
   }
 
+  // 对外暴露的 UI 接口：对话、关闭、隐藏章节卡、结局面板、是否打开、立绘生成、章节卡
   window.StoryUI = {
     talk: talk,
     close: close,
     hideChapterCard: hideChapterCard,
     ending: ending,
+    // 是否有对话框正在显示，返回布尔值
     isOpen: function () { return !!active; },
     portraitFromSprite: portraitFromSprite,
     playerPortrait: playerPortrait,

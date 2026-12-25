@@ -41,6 +41,7 @@ _hibp_cache: dict[str, tuple[float, str]] = {}
 _hibp_lock = threading.Lock()
 
 
+# 读取常见密码表（只读一次并常驻内存）；文件缺失或读取失败时返回空集合
 def common_passwords() -> set[str]:
     """读一次常见密码表，之后常驻内存。文件缺失就返回空集，不报错。"""
     global _common
@@ -60,12 +61,14 @@ def common_passwords() -> set[str]:
     return _common
 
 
+# 按分数组装统一的结果字典：是否通过、0~4 分、中文标签、问题列表及泄露查询字段
 def _result(ok: bool, score: int, issues: list[str]) -> dict:
     score = max(0, min(4, int(score)))
     return {"ok": bool(ok), "score": score, "label": LABELS[score],
             "issues": issues, "pwned": 0, "online": False}
 
 
+# 按本地规则评估密码强度（长度、字符种类、重复、顺序、是否含昵称），不发起网络请求
 def strength(password: str, nickname: str = "") -> dict:
     """只看密码本身长什么样，不发任何网络请求。"""
     pw = password or ""
@@ -106,14 +109,16 @@ def strength(password: str, nickname: str = "") -> dict:
         score -= 2
         issues.append("密码里不要放昵称")
 
-    # 只有一种字符的密码，再长也不给高分。
+    # 只有一种字符的密码，再长也不放行：纯数字/纯字母的搜索空间太小。
     if classes == 1:
         score = min(score, 2)
+        return _result(False, max(0, score), issues)
 
     score = max(0, min(4, score))
-    return _result(score >= 2, score, issues)
+    return _result(score >= 2 and classes >= 2, score, issues)
 
 
+# 通过 HIBP k-匿名接口查询密码在公开泄露库中的出现次数；仅发送 SHA-1 前 5 位，网络失败返回 None
 def hibp_count(password: str):
     """返回这个密码在公开泄露库里出现的次数；查不到（网络问题）返回 None。"""
     digest = hashlib.sha1(password.encode("utf-8")).hexdigest().upper()
@@ -152,6 +157,7 @@ def hibp_count(password: str):
     return 0
 
 
+# 完整校验密码：本地强度评分 + 常见密码表 + 泄露库查询，并去重提示；注册接口调用此函数
 def check(password: str, nickname: str = "") -> dict:
     """完整校验：本地规则 + 常见表 + 泄露库。注册接口用的就是这个。"""
     result = strength(password, nickname)

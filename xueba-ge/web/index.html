@@ -51,6 +51,19 @@
       <button id="btnSide" class="ghost only-mobile">菜单</button>
     </header>
 
+    <!-- 进门的「小纸条」（2026-11-06）：上次问的是哪道题、要不要接着聊。
+         有历史才出现；点按钮或开始打字就收起来，不挡聊天。 -->
+    <section id="recap" class="recap hidden" aria-live="polite">
+      <div class="recap-copy">
+        <span class="recap-kicker">学霸姐记得你</span>
+        <p id="recapText" class="recap-text"></p>
+      </div>
+      <div class="recap-btns">
+        <button id="recapGo" class="ghost recap-go" type="button">接着上次聊</button>
+        <button id="recapNew" class="ghost" type="button">换个话题</button>
+      </div>
+    </section>
+
     <div id="log" class="log">
     <div id="empty" class="empty">
       <h2>问我课本上的事</h2>

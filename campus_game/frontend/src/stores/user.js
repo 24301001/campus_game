@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { login as loginApi, register as registerApi, getUserInfo } from '@/api/user'
+import { login as loginApi, getUserInfo } from '@/api/user'
 import { reset as resetAgentWatch } from '@/utils/agentWatcher'
 
 export const useUserStore = defineStore('user', () => {
@@ -38,10 +38,6 @@ export const useUserStore = defineStore('user', () => {
     return res
   }
 
-  const register = async (registerForm) => {
-    return await registerApi(registerForm)
-  }
-
   const logout = () => {
     setToken('')
     setUser(null)
@@ -61,7 +57,6 @@ export const useUserStore = defineStore('user', () => {
     setToken,
     setUser,
     login,
-    register,
     logout,
     fetchUserInfo
   }

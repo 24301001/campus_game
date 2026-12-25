@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.coding.platform.common.Result;
 import com.coding.platform.entity.*;
+import com.coding.platform.exception.BusinessException;
 import com.coding.platform.service.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -44,6 +45,13 @@ public class AdminController {
     @PutMapping("/user/status")
     public Result<Void> updateUserStatus(@RequestParam Long userId, @RequestParam Integer status) {
         User user = userService.getById(userId);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        if (status != null && status == 0) {
+            // 禁用即吊销该用户所有已签发 token
+            user.setTokenVersion((user.getTokenVersion() == null ? 0 : user.getTokenVersion()) + 1);
+        }
         user.setStatus(status);
         userService.updateById(user);
         return Result.success();

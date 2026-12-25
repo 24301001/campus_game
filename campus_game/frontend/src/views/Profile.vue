@@ -292,7 +292,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { returnToCampus } from '@/utils/returnToCampus'
@@ -549,7 +549,17 @@ const formatDate = (dateStr) => {
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
 }
 
+/** 算法哥在对话里收藏/取消收藏、发了讨论 → 收藏夹和讨论列表立刻重拉 */
+const onAgentAction = (event) => {
+  const payload = event.detail || {}
+  if (!isOwnProfile.value) return
+  if (payload.type === 'collect' || payload.type === 'discussion') {
+    loadProfile()
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('agent-action', onAgentAction)
   await loadProfile()
   // 算法哥把你带过来时会带上参数：?tab=favorites 直接翻到收藏，
   // ?settings=1 直接把个人设置弹出来（原来的侧边栏版个人中心已删掉）。
@@ -560,6 +570,10 @@ onMounted(async () => {
   if (route.query.settings) {
     showSettingsDialog.value = true
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('agent-action', onAgentAction)
 })
 </script>
 

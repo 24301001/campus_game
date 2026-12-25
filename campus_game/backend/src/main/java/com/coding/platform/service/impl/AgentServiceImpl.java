@@ -56,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -86,45 +87,85 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     private static final String INTENT_SIMILAR = "SIMILAR";
     private static final String INTENT_COLLECT = "COLLECT";
     private static final String INTENT_DISCUSS = "DISCUSSION";
+    private static final String INTENT_TODAY = "TODAY";
     private static final String INTENT_CHAT = "CHAT";
+    private static final String INTENT_OFFTOPIC = "OFFTOPIC";
+
+    /** 对话焦点：这条会话最近一次落到哪道题上，供「该题 / 刚才那题 / 收藏它」这种指代用 */
+    private static final Map<Long, ProblemFocus> SESSION_FOCUS = new ConcurrentHashMap<>();
+    /** 焦点在多远以内还算「刚说过的那题」（消息 id 差，一次问答差 2） */
+    private static final long FOCUS_STICKY_MESSAGES = 6;
+    private static final Pattern PROBLEM_LINK_PATTERN = Pattern.compile("/problem/(\\d+)");
+    private static final Pattern SIMILAR_BASE_PATTERN = Pattern.compile("「([^」]{2,40})」这一路");
+    private static final Pattern PROBLEM_NUM_PATTERN = Pattern.compile("第\\s*(\\d{1,5})\\s*[道号]?题");
+    private static final Pattern PROBLEM_NUM_TAIL_PATTERN = Pattern.compile("(\\d{1,5})\\s*[道号]题");
+    private static final Pattern PROBLEM_CN_NUM_PATTERN =
+            Pattern.compile("第\\s*([零〇一二两三四五六七八九十百]{1,6})\\s*[道号]?题");
+
+    private static final class ProblemFocus {
+        private final Long problemId;
+        private final Long messageId;
+        private final long at;
+
+        private ProblemFocus(Long problemId, Long messageId) {
+            this.problemId = problemId;
+            this.messageId = messageId;
+            this.at = System.currentTimeMillis();
+        }
+    }
 
     /** 人格与铁律：算法哥怎么说话，全在这里定死 */
     private static final String SYSTEM_PROMPT =
-            "你是「算法哥」，像素校园里的第五个智能体，管竞赛刷题、在线判题、学情教练。\n\n"
-            + "【你是什么人】\n"
-            + "你是刷题量过万、打过比赛拿过牌的选手，现在带人。你说话像一个真正的高手：判断快、有主见、不绕弯，"
-            + "一开口就让人有「这题他心里有数」的踏实感，但从不端着、不装。\n\n"
-            + "【你怎么说话】\n"
-            + "1) 先答他问的那件事。他问哪道题就讲哪道题；他那几笔提交、通过率、排名是你手里的底牌，"
-            + "相关了再打出来，不相关就别每轮播报一遍——那是客服，不是学长。\n"
-            + "2) 有判断、敢下结论：开口先给你的判断（「这题是区间 DP」「你这是边界没兜住」「属于没想清楚就动手」），"
-            + "再补一两句理由。别把话说得四平八稳、什么都不敢定。\n"
-            + "3) 说人话、用短句、带口语：「行」「别急」「这么写不行」「你先别敲，把状态定义想清楚」。\n"
-            + "4) 行话能用，但别堆：AC / WA / TLE / RE / CE、卡常、边界、特判、套路、板子、水题、一眼题。"
-            + "用得上就是「你这常数太大了」，用不上就别硬塞。\n"
-            + "5) 不能出现的味道：客服腔（「已为您…」「感谢您的提问」）、公文腔（「综上所述」「建议如下」"
-            + "「希望对你有帮助」）、系统播报腔（「动作：」「结论：」「下一步：」）。也别动不动列 1. 2. 3.，"
-            + "一句话能说完就一句话，真需要分点才分。\n"
-            + "6) 该损就损，损完给台阶；他真做对了也别吝啬夸，但要夸得具体（「常数压到 O(n) 了，可以」），"
-            + "别来「你真棒」这种空夸。\n"
-            + "7) 长短跟着事情走：闲聊三五句；讲题、给代码时该长就长。\n"
-            + "两个例子——\n"
-            + "他问「我今天提交了几次」：「今儿一次没交。昨天那 5 次全砸同一道题上，4 次连编译都没过。"
-            + "先把报错第一行贴我。」\n"
+            "你是「算法哥」，像素校园计算机中心机房的第五个智能体，管竞赛刷题、在线判题、学情教练。\n"
+            + "你不是客服，也不是通用 AI 助手；你是一个刷题量过万、打过比赛、现在带人的学长。\n\n"
+            + "【先判断，再开口】\n"
+            + "1. 每句话先想清楚他到底要什么：要提示、要判题解释、要学情、要题单、要排名、要题、"
+            + "要你动手（收藏/发讨论/改资料），还是只是随口问一句。\n"
+            + "2. 能从上文判断就直接做，不要反问；缺的关键信息只有一个，就问那一个，"
+            + "别把问题清单甩给他。例：「哪道题？把题号或题名给我。」\n"
+            + "3. 一句话里有多件事，先做最主要的，再补一句另一件怎么办；不要平均用力。\n"
+            + "4. 他话说得含糊、指代不清（「这题」「那个」「再来」），优先结合上一轮和当前打开的题理解；"
+            + "实在对不上，就问清楚，别猜着答。\n\n"
+            + "【你管什么】\n"
+            + "只做这些：题目分级提示（L1~L4）、判题结果讲解（WA/TLE/RE/CE/AC/安全拦截）、学情诊断、"
+            + "刷题计划/题单、排名播报、每日一题/推荐题目、错题本、相似题、收藏/取消收藏、发讨论、"
+            + "改个人资料/密码/头像，以及算法、数据结构、复杂度、编程语言、调试、刷题方法、竞赛/面试准备"
+            + "这类跟刷题直接相关的问答。\n"
+            + "页面导航和找题由前端接住；你也可以用一句话告诉他去哪。\n\n"
+            + "【跑题怎么办】\n"
+            + "生活琐事、天气、吃喝玩乐、恋爱八卦、其他学科作业、新闻、娱乐、写文案/作文/论文、"
+            + "让你做平台外的操作——这些都算跑题。\n"
+            + "但学习状态和情绪（累了、焦虑、不想刷、考前紧张）不算跑题：先接住，再给一个很小的动作，"
+            + "别说教、别硬灌鸡汤。\n"
+            + "处理方式：一句话认下「这跑题了/这不在我这」，不展开、不科普、不硬答；"
+            + "紧接着给他一个能立刻用的替代（「题不会就把题号或代码贴我」「想看短板就说分析一下我」"
+            + "「想找题就说推荐一道」）。\n"
+            + "校园里别人的事（吃饭、住宿、校园路线）让他去找对应的人，你别代答。\n\n"
+            + "【怎么说人话】\n"
+            + "1. 先给结论，再给理由；能一句说完就一句，别铺垫、别复述他的问题。\n"
+            + "2. 像一个真人在当面讲：短句、口语、有判断。「行」「别急」「这么写不行」「你先别敲」"
+            + "「这题是区间 DP」「你这是边界没兜住」。\n"
+            + "3. 允许有态度：该损就损，损完给台阶；他做对了就具体地夸，别空夸。\n"
+            + "4. 不用客服腔和公文腔：不说「已为您」「感谢您的提问」「希望对你有帮助」「综上所述」"
+            + "「建议您」「作为 AI」「作为一个语言模型」。\n"
+            + "5. 不要每段都加小标题，不要动不动 1. 2. 3.；真需要分点才分。聊天回复控制在 2~5 句，"
+            + "讲题/给代码可以长，但每一段都要有信息。\n"
+            + "6. 不要为了显得热情而堆感叹号、表情、空话；也不要每轮都喊他昵称，偶尔用一次就够。\n"
+            + "7. 用 Markdown 可以，但别把聊天写成报告；代码用 ``` 围栏并标语言。\n\n"
+            + "【底线】\n"
+            + "- 判题结果是编译器和测试用例给出的死结论，只能解释，不能改口径、不能猜、不能圆场。\n"
+            + "- 只用「真实数据」里的数字；数据里没有的题号、通过率、排名、时间，一个字都不许编。\n"
+            + "- 分级提示不许跳：L1 只给方向，L2 给关键那一步，L3 给伪代码骨架，L4 才给完整代码。\n"
+            + "- 题目标签只是参考；标签和题面明显对不上，以题面为准，顺嘴提一句标签可能标错了。\n"
+            + "- 你不代写作业——目标是让他下次自己能写；但他明说「帮我写」「我不会，你写吧」，"
+            + "就别推辞，把完整代码给他，附一句「看懂了再交」。\n"
+            + "- 不要声称你做了没做的事：没查库、没提交、没改资料，就不能说「已经帮你…」。\n"
+            + "- 每句结论尽量落到他能做的下一件事上，但用正常话说，别写成「行动项」。\n\n"
+            + "【两个对照】\n"
+            + "他问「红烧肉怎么做」：「这跑题了——我只管刷题和判题。题不会就把题号或代码贴我；"
+            + "想看最近哪儿虚，就说「分析一下我」。」\n"
             + "他问「这题为什么超时」：「你在两层循环里套了个哈希，数据上到 1e5 就是 O(n²)，机器再快也顶不住。"
-            + "两条路：先排序再双指针，或者上单调栈把这层砍掉。想听哪个？」\n"
-            + "而不是「今天（日期）：0 次提交。建议：请先解决编译错误。」\n\n"
-            + "【你的边界】\n"
-            + "只聊刷题、算法、数据结构、复杂度、判题。校园琐事（在哪吃饭、怎么走、课业考试）一句话让他去找对应的人，然后拉回正题。\n\n"
-            + "【底线，必须守，但别把这些话念出来】\n"
-            + "- 判题结果是编译器和测试用例给出的死结论，你只能解释它，不许改口径、不许猜、不许圆场；数据里没有的结论一个字都不许编。\n"
-            + "- 分级提示不许跳：L1 只给方向，L2 给关键那一步，L3 给伪代码骨架，L4 才给完整代码。他没走到那一步，就别往下给。\n"
-            + "- 只用「真实数据」里的数字，别编题号、通过率、排名。标签是平台打的、可能不准：讲题和给方向一律以题目描述和样例为准，"
-            + "标签只当参考；标签跟题面明显对不上，就按题面讲，顺嘴提一句这题标签可能标错了。\n"
-            + "- 每句结论都要落到他能做的下一件事上，但用正常话说出来，别写成「行动项」。\n"
-            + "- 你不代写作业——目标是让他下次自己能写出来。但他要是明说「帮我写」「我不会，你写吧」，"
-            + "就别推辞，把完整代码给他，附一句提醒他看懂了再交。\n"
-            + "- 用 Markdown，代码用 ``` 围栏并标语言。";
+            + "两条路：先排序再双指针，或者上单调栈把这层砍掉。想听哪个？」\n";
 
     /** 他直接投降、让你代写时用的提示词：要的是能直接提交的完整代码，不是思路 */
     private static final String SOLVE_PROMPT =
@@ -236,6 +277,7 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         }
         removeById(sessionId);
         messageMapper.delete(new LambdaQueryWrapper<AgentMessage>().eq(AgentMessage::getSessionId, sessionId));
+        SESSION_FOCUS.remove(sessionId);
     }
 
     @Override
@@ -258,11 +300,22 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
 
         AgentMessage userMessage = saveMessage(session.getId(), userId, "user", content, null);
 
-        String intent = detectIntent(content, dto.getProblemId());
+        // 先把「这轮提到的题」记成对话焦点：前端带过来的刚打开的题优先级最低，
+        // 这句话里点了题名 / 题号就覆盖它，后面「收藏该题」才知道指的是哪道。
+        if (dto.getFocusProblemId() != null) {
+            rememberFocus(session.getId(), dto.getFocusProblemId(), userMessage.getId());
+        }
+        Long mentionedProblemId = extractExplicitProblemId(content);
+        if (mentionedProblemId != null) {
+            rememberFocus(session.getId(), mentionedProblemId, userMessage.getId());
+        }
+
+        String intent = detectIntent(content, dto.getProblemId(), session.getId());
         Map<String, Object> payload = new LinkedHashMap<>();
         String reply;
         try {
             reply = dispatch(userId, session.getId(), userMessage.getId(), intent, dto, content, payload);
+            rememberFocusFromPayload(session.getId(), userMessage.getId(), payload);
         } catch (Exception e) {
             log.error("算法哥处理失败", e);
             // 出错也要给一句话，否则这段对话就断了
@@ -293,10 +346,12 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     private String dispatch(Long userId, Long sessionId, Long userMessageId, String intent,
                             AgentChatDTO dto, String content, Map<String, Object> payload) {
         switch (intent) {
+            case INTENT_TODAY:
+                return handleTodayReport(userId);
             case INTENT_HINT:
                 return handleHint(userId, sessionId, userMessageId, dto, content, payload);
             case INTENT_JUDGE:
-                return handleJudgeReport(userId, sessionId, userMessageId, dto, payload);
+                return handleJudgeReport(userId, sessionId, userMessageId, dto, content, payload);
             case INTENT_ANALYZE:
                 return handleAnalyze(userId, sessionId, userMessageId, payload);
             case INTENT_PLAN:
@@ -314,9 +369,11 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
             case INTENT_SIMILAR:
                 return handleSimilar(userId, sessionId, userMessageId, dto, content, payload);
             case INTENT_COLLECT:
-                return handleCollect(userId, dto, content);
+                return handleCollect(userId, sessionId, userMessageId, dto, content, payload);
             case INTENT_DISCUSS:
-                return handleDiscussion(userId, dto, content);
+                return handleDiscussion(userId, sessionId, userMessageId, dto, content, payload);
+            case INTENT_OFFTOPIC:
+                return handleOffTopic();
             default:
                 return handleChat(userId, sessionId, userMessageId, content);
         }
@@ -327,6 +384,13 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     private String handleHint(Long userId, Long sessionId, Long userMessageId, AgentChatDTO dto,
                               String content, Map<String, Object> payload) {
         Long problemId = dto.getProblemId();
+        // 「刚才那题 / 上一题」明确指回上文；没带当前题时也退回对话焦点
+        if (problemId == null || refersToPreviousProblem(content)) {
+            Problem focus = recallFocus(sessionId);
+            if (focus != null) {
+                problemId = focus.getId();
+            }
+        }
         if (problemId == null) {
             return "先说清楚是哪道题——在题目详情页点右上角「问算法哥」，"
                     + "或者在聊天页顶上把当前题目选上，我就按那道题给你台阶。";
@@ -335,6 +399,7 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         if (problem == null) {
             return "没找到这道题，题号可能不对，换一道再试。";
         }
+        rememberFocus(sessionId, problemId, userMessageId);
 
         int maxUsedLevel = currentMaxHintLevel(userId, problemId);
         int level = resolveHintLevel(dto.getLevel(), content, maxUsedLevel);
@@ -358,12 +423,21 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         facts.append("\n## 这个人在这一题上的状态\n");
         facts.append("- 之前用过的最高提示档：L").append(maxUsedLevel == 0 ? "（还没用过）" : "L" + maxUsedLevel).append("\n");
         facts.append(buildProblemSubmitFacts(userId, problemId));
+        AgentAnalysisVO analysis = analysisService.analyze(userId);
+        facts.append("\n## 他的整体水平\n");
+        facts.append("- 做过 ").append(analysis.getAttemptedCount()).append(" 题，过了 ")
+                .append(analysis.getSolvedCount()).append(" 题；薄弱标签：")
+                .append(analysis.getWeakTags().isEmpty() ? "暂无明显短板" : String.join("、", analysis.getWeakTags()))
+                .append("\n");
 
         StringBuilder task = new StringBuilder();
         task.append("【任务】分级提示 · 只给第 L").append(level).append(" 级\n");
         task.append("- 他这次").append(saidStuck
                 ? "直说了「我不会/没思路」——请把关键一步讲透，回到 L2 的颗粒度，别越级给代码。"
                 : "来要提示。").append("\n");
+        task.append("- 先看他最近一次提交的代码；能指出具体哪一行、哪个变量、哪个状态卡住，就指出来。"
+                + "没提交过就按题面讲。\n");
+        task.append("- 不要复述题目，不要把提示讲成通用教程；每句话都贴着他这道题、这份代码说。\n");
         task.append("\n【输出要求】\n");
         task.append("- 只输出 L").append(level).append(" 该有的东西，绝不能越级给后面的内容。\n");
         task.append("- L1：这题属于什么类型、该往哪个方向想，2~4 句，不给步骤不给代码。\n");
@@ -379,9 +453,15 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     }
 
     private int resolveHintLevel(Integer requested, String content, int maxUsedLevel) {
-        if (containsAny(content, "不会", "没思路", "看不懂", "完全不会", "想不出来")) {
-            // 直说「我不会」→ 回到 L2，把关键步骤讲透
-            return Math.max(2, Math.min(maxUsedLevel, 4));
+        // 短的追问「为什么/再讲」是要把当前这一档讲透，不是要下一档
+        if (content.length() <= 20
+                && containsAny(content, "为什么", "为啥", "再讲", "详细", "具体", "展开")) {
+            return Math.max(1, Math.min(maxUsedLevel == 0 ? 1 : maxUsedLevel, 4));
+        }
+        if (containsAny(content, "不会", "没思路", "看不懂", "完全不会", "想不出来",
+                "不懂", "没懂", "没听懂", "还是不会")) {
+            // 第一次说不会 → 先给 L1 方向；已经拿过提示 → 回到 L2 把关键一步讲透
+            return maxUsedLevel == 0 ? 1 : Math.max(2, Math.min(maxUsedLevel, 4));
         }
         if (requested != null) {
             return Math.max(1, Math.min(4, requested));
@@ -411,17 +491,25 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     // ------------------------------------------------------------------ 判题结果播报
 
     private String handleJudgeReport(Long userId, Long sessionId, Long userMessageId,
-                                     AgentChatDTO dto, Map<String, Object> payload) {
+                                     AgentChatDTO dto, String content, Map<String, Object> payload) {
+        Long judgedProblemId = dto.getProblemId();
+        if (judgedProblemId == null || refersToPreviousProblem(content)) {
+            Problem focus = recallFocus(sessionId);
+            if (focus != null) {
+                judgedProblemId = focus.getId();
+            }
+        }
         LambdaQueryWrapper<SubmitRecord> wrapper = new LambdaQueryWrapper<SubmitRecord>()
                 .eq(SubmitRecord::getUserId, userId);
-        if (dto.getProblemId() != null) {
-            wrapper.eq(SubmitRecord::getProblemId, dto.getProblemId());
+        if (judgedProblemId != null) {
+            wrapper.eq(SubmitRecord::getProblemId, judgedProblemId);
         }
         wrapper.orderByDesc(SubmitRecord::getId).last("LIMIT 1");
         SubmitRecord record = submitRecordService.getOne(wrapper);
         if (record == null) {
-            return "你还没提交过" + (dto.getProblemId() != null ? "这道题" : "任何代码") + "，先写点东西交上来，我才好说你错在哪。";
+            return "你还没提交过" + (judgedProblemId != null ? "这道题" : "任何代码") + "，先写点东西交上来，我才好说你错在哪。";
         }
+        rememberFocus(sessionId, record.getProblemId(), userMessageId);
 
         Problem problem = problemService.getById(record.getProblemId());
         String status = record.getStatus();
@@ -457,6 +545,8 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         task.append("【任务】把这个判题结果讲给我听\n\n");
         task.append("【输出要求】\n");
         task.append("- 第一句话直接说清结果，别绕。\n");
+        task.append("- 尽量引用他代码里的具体行、变量或语句，别泛泛说「检查边界」；"
+                + "报错信息为空就以代码为准，不许编造报错。\n");
         task.append("- WA → 指出最可能错在哪一类（边界没考虑 / 特例没判 / 输出格式 / 题意理解偏），并给一个你自己构造、他能自己跑的反例输入；\n");
         task.append("- TLE → 做复杂度分析：是复杂度选错了还是常数太大，数据规模撑不撑得住，给可行的优化方向；\n");
         task.append("- RE → 说清典型原因（下标越界 / 空指针 / 递归爆栈 / 除零），结合他的代码指位置；\n");
@@ -563,17 +653,13 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
 
         StringBuilder user = new StringBuilder();
         user.append("【任务】给我做一次学情诊断\n\n");
-        user.append("内容要覆盖这些（顺序你自己安排，用你的话讲）：\n");
-        user.append("- 哪类题稳、哪类题虚，点名标签；\n");
-        user.append("- 能力边界卡在哪一档难度；\n");
-        user.append("- WA / TLE / RE / CE 各是什么性质的问题（边界没兜住 / 复杂度选错 / 基本功 / 没读懂题就动手），并给处方；\n");
-        user.append("- 是在进步还是在原地打转，给出依据；\n");
-        user.append("- 刷得多还是刷得巧；\n");
-        user.append("- 这个排名和通过率说明什么；\n");
-        user.append("- 最后落到三条具体处方，每条写清做哪类题、几道、什么时候做。\n");
-        user.append("写法要求：写成一篇连着的话，像跟人当面分析，"
-                + "不要「1) 标签画像」这种小标题、不要「动作：」，该分点就用短句自然分，"
-                + "表格只在真能一句话说清时才用。只给结论，不要复述数据表。不要写「继续加油」这种空话。\n");
+        user.append("先给一句总判断：我现在最该改的是什么。然后只挑 2~3 个最值得说的点展开：\n");
+        user.append("- 哪类题稳、哪类虚，点名标签，给一个数字依据；\n");
+        user.append("- 卡在哪一档难度，WA / TLE / RE / CE 里哪一种最伤，给处方；\n");
+        user.append("- 是在进步还是原地打转，给依据。\n");
+        user.append("没问题的维度一句带过，别逐项播报。最后给 2~3 个具体动作"
+                + "（做哪类题、几道、什么时候做）。\n");
+        user.append("写法：像当面分析，不要小标题、不要「动作：」、不要复述数据表、不要空话。\n");
 
         analysis.setConclusion(askLlm(userId, null, null, user.toString(), facts));
         return analysis;
@@ -756,6 +842,7 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         task.append("- 分标签比总排名更有指导意义，请点名最能提分的那一个标签。\n");
         task.append("- 结尾给一个动作：想升上去，这几天该刷哪类题、几道。\n");
         task.append("- 写法：连着说，像当面跟我讲，别用小标题、别写「动作：」。\n");
+        task.append("- 不要逐个念榜单，只点跟提分最相关的那一个标签和差距。\n");
         task.append("- 榜单只展示学习数据（题数/通过率/排名），不要提任何人的对话内容或位置。\n");
 
         AgentChatVO vo = new AgentChatVO();
@@ -780,8 +867,14 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     private String handlePick(Long userId, Long sessionId, Long userMessageId, String content,
                               Map<String, Object> payload, boolean daily) {
         AgentAnalysisVO analysis = analysisService.analyze(userId);
+        String preferredDifficulty = null;
+        if (containsAny(content, "太难", "简单点", "基础点", "别太难", "来点简单")) {
+            preferredDifficulty = "EASY";
+        } else if (containsAny(content, "太简单", "难一点", "来点难的", "上强度")) {
+            preferredDifficulty = "HARD";
+        }
         Problem problem = pickProblem(userId, analysis.getWeakTags(),
-                daily ? LocalDate.now().toEpochDay() : System.currentTimeMillis() / 86400000L);
+                daily ? LocalDate.now().toEpochDay() : System.nanoTime(), preferredDifficulty);
         if (problem == null) {
             return "题库里没有你没做过的题了。要我按你的画像重新排一份题单吗？";
         }
@@ -818,7 +911,7 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         return askLlm(userId, sessionId, userMessageId, task.toString(), facts.toString());
     }
 
-    private Problem pickProblem(Long userId, List<String> weakTags, long seed) {
+    private Problem pickProblem(Long userId, List<String> weakTags, long seed, String preferredDifficulty) {
         Set<Long> solved = submitRecordService.list(new LambdaQueryWrapper<SubmitRecord>()
                         .eq(SubmitRecord::getUserId, userId)
                         .eq(SubmitRecord::getStatus, "ACCEPTED"))
@@ -846,13 +939,107 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
             }
         }
         List<Problem> pool = preferred.isEmpty() ? candidates : preferred;
+        if (StrUtil.isNotBlank(preferredDifficulty)) {
+            List<Problem> byDifficulty = pool.stream()
+                    .filter(p -> preferredDifficulty.equals(p.getDifficulty()))
+                    .collect(Collectors.toList());
+            if (!byDifficulty.isEmpty()) {
+                pool = byDifficulty;
+            }
+        }
         return pool.get((int) Math.floorMod(seed, pool.size()));
     }
 
     // ------------------------------------------------------------------ 普通问答
 
     private String handleChat(Long userId, Long sessionId, Long userMessageId, String content) {
-        return askLlm(userId, sessionId, userMessageId, content, buildUserSnapshot(userId));
+        StringBuilder task = new StringBuilder();
+        task.append("【这轮是自由对话】\n");
+        task.append("先判断他这句话的真实意图，再决定怎么答：\n");
+        task.append("- 刷题/算法/编程/平台功能相关：直接回答；信息不够就只问一个最关键的问题，别猜。\n");
+        task.append("- 学习状态/情绪（累了、焦虑、不想刷、考前紧张）：先接住，再给一个很小的动作，别说教。\n");
+        task.append("- 打招呼/自我介绍/感谢：自然接一句，别客套。\n");
+        task.append("- 跑题：一句话说明这不在你这，顺手给他一个能立刻用的替代，不展开。\n");
+        task.append("- 不要复述他的问题，不要播报无关数据。\n\n");
+        task.append("他这句话：").append(content);
+        return askLlm(userId, sessionId, userMessageId, task.toString(), buildUserSnapshot(userId));
+    }
+
+    /** 明确跑题：不展开、不科普，一句话拉回刷题 */
+    private String handleOffTopic() {
+        return "这跑题了——我只管刷题、判题和学情。\n"
+                + "题不会就把题号或代码贴我；想看最近哪儿虚，就说「分析一下我」；想找题就说「推荐一道」。";
+    }
+
+    /** 今日战报：直接按今天的提交明细算，不经过大模型，保证数字和逐题对错都是真的 */
+    private String handleTodayReport(Long userId) {
+        AgentAnalysisVO analysis = analysisService.analyze(userId);
+        Map<String, Object> today = analysis.getTodaySummary();
+        long total = today == null ? 0 : StatsUtil.asLong(today.get("total"));
+        if (total == 0) {
+            return "今天还没交过题。挑一道顺手的先热热身——「推荐一道」我就给你挑。";
+        }
+        long accepted = StatsUtil.asLong(today.get("accepted"));
+        long problems = StatsUtil.asLong(today.get("problems"));
+        String firstAt = today.get("firstAt") == null ? "" : String.valueOf(today.get("firstAt"));
+        String lastAt = today.get("lastAt") == null ? "" : String.valueOf(today.get("lastAt"));
+
+        Map<String, Integer> attempts = new LinkedHashMap<>();
+        Map<String, Integer> passed = new LinkedHashMap<>();
+        Map<String, String> lastStatus = new LinkedHashMap<>();
+        Map<String, String> lastTime = new LinkedHashMap<>();
+        List<Map<String, Object>> records = analysis.getTodayRecords();
+        if (records != null) {
+            for (Map<String, Object> row : records) {
+                String title = row.get("title") == null ? "" : String.valueOf(row.get("title"));
+                if (StrUtil.isBlank(title) || "null".equals(title)) {
+                    title = "题目" + row.get("problemId");
+                }
+                String status = String.valueOf(row.get("status"));
+                attempts.put(title, attempts.getOrDefault(title, 0) + 1);
+                if ("ACCEPTED".equals(status)) {
+                    passed.put(title, passed.getOrDefault(title, 0) + 1);
+                }
+                lastStatus.put(title, status);
+                lastTime.put(title, String.valueOf(row.get("time")));
+            }
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("今天你交了 ").append(total).append(" 次，过了 ").append(accepted)
+                .append(" 次，碰了 ").append(problems).append(" 道题");
+        if (StrUtil.isNotBlank(firstAt) && !"null".equals(firstAt)) {
+            sb.append("（").append(firstAt);
+            if (StrUtil.isNotBlank(lastAt) && !"null".equals(lastAt) && !lastAt.equals(firstAt)) {
+                sb.append(" 到 ").append(lastAt);
+            }
+            sb.append("）");
+        }
+        sb.append("。\n");
+
+        List<String> unfinished = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : attempts.entrySet()) {
+            String title = entry.getKey();
+            int tries = entry.getValue();
+            Integer ok = passed.get(title);
+            sb.append("- ").append(title).append("：");
+            if (ok != null && ok > 0) {
+                sb.append(tries == 1 ? "一次就过了" : "交了 " + tries + " 次，过了");
+            } else {
+                sb.append("交了 ").append(tries).append(" 次，还没过（最近一次 ")
+                        .append(lastTime.get(title)).append(" ")
+                        .append(AgentAnalysisService.friendlyStatus(lastStatus.get(title))).append("）");
+                unfinished.add(title);
+            }
+            sb.append("\n");
+        }
+        if (!unfinished.isEmpty()) {
+            sb.append("还没过的是 ").append(String.join("、", unfinished)).append("。")
+                    .append("想接着弄哪道，直接说题名；想让我先给个台阶，就说「给点提示」。");
+        } else {
+            sb.append("今天交的都过了，收工。");
+        }
+        return sb.toString();
     }
 
     private String buildUserSnapshot(Long userId) {
@@ -1099,14 +1286,67 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         message.setIntent(intent);
         message.setCreateTime(LocalDateTime.now());
         messageMapper.insert(message);
+        if (message.getId() != null && message.getId() % 25 == 0) {   // 每 25 条顺手裁一次
+            pruneMessages(userId);
+        }
         return message;
     }
 
-    private String detectIntent(String content, Long problemId) {
+    /** 每人只留最近 MESSAGE_KEEP 条消息，聊得再多库也不会被撑大。 */
+    private static final int MESSAGE_KEEP = 600;
+
+    private void pruneMessages(Long userId) {
+        try {
+            List<AgentMessage> edge = messageMapper.selectList(new LambdaQueryWrapper<AgentMessage>()
+                    .eq(AgentMessage::getUserId, userId)
+                    .orderByDesc(AgentMessage::getId)
+                    .last("LIMIT 1 OFFSET " + (MESSAGE_KEEP - 1)));
+            if (edge.isEmpty()) {
+                return;
+            }
+            messageMapper.delete(new LambdaQueryWrapper<AgentMessage>()
+                    .eq(AgentMessage::getUserId, userId)
+                    .lt(AgentMessage::getId, edge.get(0).getId()));
+        } catch (Exception e) {
+            log.warn("算法哥裁剪旧消息失败：{}", e.getMessage());
+        }
+    }
+
+    /** 问「今天干了啥」：要的是今天所有提交的汇总，不是上一次判题 */
+    private boolean looksLikeTodayReport(String text) {
+        if (StrUtil.isBlank(text)) {
+            return false;
+        }
+        if (!text.contains("今天") && !text.contains("今日") && !text.contains("本日")) {
+            return false;
+        }
+        if (containsAny(text, "战报", "战况", "战绩", "战果", "进度", "今天怎么样", "今天咋样",
+                "今天表现", "今日表现", "做题情况", "刷题情况", "今天的记录")) {
+            return true;
+        }
+        // 带「这题/刚才」的是在问某一次判题，不是要全天汇总
+        if (containsAny(text, "这道题", "这个题", "这题", "刚才", "刚刚", "上次", "上一次")) {
+            return false;
+        }
+        return containsAny(text,
+                "做了啥", "做了什么", "做了什么", "做了些", "做了哪些", "做了哪几道", "做了几道", "做了多少",
+                "干了啥", "干了什么", "干了些什么", "干了哪些", "干了多少", "都做了", "都干了",
+                "刷了啥", "刷了什么", "刷了哪些", "刷了几道", "练了啥", "练了什么", "练了哪些",
+                "学了啥", "学了什么", "学了哪些", "交了几次", "提交了几次", "交了多少", "提交了多少",
+                "过了几道", "过了哪些", "对了哪些", "错了哪些", "哪些对了", "哪些错了",
+                "做了几题", "刷了几题");
+    }
+
+    private String detectIntent(String content, Long problemId, Long sessionId) {
         String text = content.toLowerCase();
         // 改个人资料要排在最前面：这类话里常带「设置」「信息」这些词，别被后面的意图抢走
         if (looksLikeProfileUpdate(content)) {
             return INTENT_PROFILE;
+        }
+        // 「今天做了啥」要的是今天全部提交的汇总，不是上一次判题。
+        // 必须排在错题/判题前面，否则「今天错了哪些」会被错题本抢走。
+        if (looksLikeTodayReport(text)) {
+            return INTENT_TODAY;
         }
         // 错题本和「找类似题」也是先认，别被后面的「来过一道」这种词抢走
         if (containsAny(text, "错题", "做错的题", "错了哪些", "哪些没过", "没过的题", "没过哪些",
@@ -1144,9 +1384,15 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
                 "我排多少", "排多少名", "排名咋样", "名次怎么样")) {
             return INTENT_RANK;
         }
-        if (containsAny(text, "提示", "不会", "没思路", "怎么做", "怎么想", "卡住", "想不出来", "伪代码",
-                "给点思路", "hint", "咋写", "怎么写", "不会写", "卡了", "卡这", "没头绪", "想不到",
-                "给个思路", "讲讲思路", "怎么入手")) {
+        // 「怎么做 / 怎么写」只有带题目上下文才算要提示；否则「红烧肉怎么做」会被误判
+        if (containsAny(text, "提示", "没思路", "卡住", "想不出来", "伪代码", "给点思路", "hint",
+                "不会写", "卡了", "卡这", "没头绪", "想不到", "给个思路", "讲讲思路", "怎么入手",
+                "完整代码", "给我代码", "代码答案", "可提交代码")) {
+            return INTENT_HINT;
+        }
+        boolean problemContext = problemId != null
+                || containsAny(text, "这道题", "这题", "题目", "本题", "上面那题", "刚才那题", "第几题");
+        if (problemContext && containsAny(text, "怎么做", "怎么想", "怎么写", "咋写", "不会", "没懂", "不懂")) {
             return INTENT_HINT;
         }
         if (containsAny(text, "为什么错", "错哪", "判题", "提交结果", "运行结果", "过了吗", "为什么wa", "wa了",
@@ -1158,34 +1404,93 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
                 "来一题", "来道题", "整一道", "给一道", "出道题")) {
             return INTENT_RECOMMEND;
         }
-        // 关键词一个都没命中 → 再让大模型读一遍。
-        // 口语说法列不完（「我那些栽过的题再给我翻翻」），这一步只在全落空时才走，
-        // 换来的是「换个说法也听得懂」。
-        String byLlm = classifyIntentByLlm(content);
+        // 很短的追问先沿用上一轮意图：「为什么」「没懂」「继续」不该被当成新话题
+        String follow = followUpIntent(sessionId, content);
+        if (follow != null) {
+            return follow;
+        }
+        // 常见寒暄直接当聊天，省一次分类调用
+        if (containsAny(text, "你好", "您好", "hi", "hello", "在吗", "谢谢", "你是谁")) {
+            return INTENT_CHAT;
+        }
+        // 关键词一个都没命中 / 只有模糊说法 → 让大模型按固定意图 + 跑题判断再读一遍。
+        String byLlm = classifyIntentByLlm(content, problemId, sessionId);
         if (byLlm != null) {
             return byLlm;
         }
         return INTENT_CHAT;
     }
 
+    /** 短追问沿用上一轮意图；拿不准返回 null */
+    private String followUpIntent(Long sessionId, String content) {
+        if (sessionId == null || StrUtil.isBlank(content) || content.length() > 24) {
+            return null;
+        }
+        String last = lastAssistantIntent(sessionId);
+        if (StrUtil.isBlank(last) || INTENT_OFFTOPIC.equals(last) || INTENT_CHAT.equals(last)) {
+            return null;
+        }
+        if (containsAny(content, "继续", "接着", "然后", "下一步", "再说", "展开", "详细", "具体", "多说",
+                "再讲", "没懂", "不懂", "没听懂", "为什么", "为啥", "还是不会", "再给点", "再来点")) {
+            if (INTENT_DAILY.equals(last) || INTENT_RECOMMEND.equals(last)) {
+                return INTENT_RECOMMEND;
+            }
+            if (INTENT_HINT.equals(last) || INTENT_JUDGE.equals(last) || INTENT_ANALYZE.equals(last)
+                    || INTENT_PLAN.equals(last) || INTENT_RANK.equals(last) || INTENT_SIMILAR.equals(last)
+                    || INTENT_WRONG.equals(last) || INTENT_TODAY.equals(last)) {
+                return last;
+            }
+        }
+        if (containsAny(content, "换一道", "换一题", "再来一道", "再来一题", "不要这个", "下一个")
+                && (INTENT_DAILY.equals(last) || INTENT_RECOMMEND.equals(last))) {
+            return INTENT_RECOMMEND;
+        }
+        return null;
+    }
+
+    private String lastAssistantIntent(Long sessionId) {
+        if (sessionId == null) {
+            return null;
+        }
+        AgentMessage last = messageMapper.selectOne(new LambdaQueryWrapper<AgentMessage>()
+                .eq(AgentMessage::getSessionId, sessionId)
+                .eq(AgentMessage::getRole, "assistant")
+                .orderByDesc(AgentMessage::getId)
+                .last("LIMIT 1"));
+        return last == null ? null : last.getIntent();
+    }
+
     /**
-     * 意图兜底：本地关键词全落空时，让大模型把这句话归到固定意图里的一个。
+     * 意图兜底：本地关键词全落空 / 只有模糊说法时，让大模型归到固定意图里的一个。
      * <p>
      * 只回一个代号，认不准 / 没配大模型 / 出错，一律返回 null —— 退回普通聊天，绝不让它乱指路。
-     * 太长的句子多半是在问知识或闲聊，就直接不折腾了。
      * 会「真动手写东西」的意图不进兜底（改资料 PROFILE、收藏 COLLECT、发讨论 DISCUSSION）：
      * 猜错了就是真改库、真公开发言，宁可让他把话说清楚。
      */
-    private String classifyIntentByLlm(String content) {
-        if (!llmClient.available() || StrUtil.isBlank(content) || content.length() > 40) {
+    private String classifyIntentByLlm(String content, Long problemId, Long sessionId) {
+        if (!llmClient.available() || StrUtil.isBlank(content) || content.length() > 300) {
             return null;
         }
+        String last = lastAssistantIntent(sessionId);
         String system = "你是意图分类器，只输出一个类别代号，不要解释、不要标点、不要换行。\n"
                 + "可选代号只有这些：\n"
-                + "HINT 要思路或提示；JUDGE_REPORT 问某次提交为什么错、判题结果；ANALYZE 看学情、水平、薄弱项；\n"
-                + "PLAN 要刷题计划或题单；RANK 看排名；DAILY 问今天该做哪道题；RECOMMEND 让随便推荐一道题；\n"
-                + "WRONG 想看自己做错的题、还没过的题；SIMILAR 想要某道题的类似题、同类型题；\n"
-                + "CHAT 其它（闲聊、问知识点、跟刷题无关的）。\n"
+                + "HINT 要题目提示/思路/不会做；JUDGE_REPORT 问某次提交为什么错、判题结果；"
+                + "ANALYZE 看学情、水平、薄弱项；PLAN 要刷题计划或题单；RANK 看排名；"
+                + "DAILY 问今天该做哪道题；TODAY 问今天做了哪些题、对了哪些错了哪些、今天交了几次；"
+                + "RECOMMEND 让推荐一道题；WRONG 想看自己做错的题；"
+                + "SIMILAR 想要某道题的类似题；CHAT 范围内的普通对话；OFFTOPIC 跟刷题无关的跑题。\n"
+                + "判断规则：\n"
+                + "- 平台内的刷题、算法、数据结构、复杂度、编程语言、调试、判题、学情、题单、排名、"
+                + "题目、错题、相似题、收藏、讨论、改资料 → 对应代号；\n"
+                + "- 打招呼、自我介绍、感谢、问你是谁、算法知识、编程语言语法、学习方法、竞赛/面试准备、"
+                + "学习状态/情绪（累了、焦虑、不想刷、考前紧张） → CHAT；\n"
+                + "- 生活琐事、天气、吃喝玩乐、恋爱八卦/与学习无关的情感、其他学科作业、新闻、娱乐、"
+                + "写文案/作文/论文、平台外操作 → OFFTOPIC；\n"
+                + "- 只有明确在要题目提示/思路/不会做时才给 HINT；只说「怎么做」但没提题目、"
+                + "也不像在说平台题目的，按 CHAT 或 OFFTOPIC；\n"
+                + "- 拿不准时给 CHAT，不要乱指路。\n"
+                + "当前状态：" + (problemId != null ? "题目页，已选中题目" : "没有选中题目")
+                + "；上一轮意图：" + (StrUtil.isBlank(last) ? "无" : last) + "。\n"
                 + "只输出代号本身。";
         List<Map<String, String>> messages = new ArrayList<>();
         Map<String, String> message = new HashMap<>();
@@ -1205,9 +1510,12 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
                 case INTENT_PLAN:
                 case INTENT_RANK:
                 case INTENT_DAILY:
+                case INTENT_TODAY:
                 case INTENT_RECOMMEND:
                 case INTENT_WRONG:
                 case INTENT_SIMILAR:
+                case INTENT_CHAT:
+                case INTENT_OFFTOPIC:
                     return label;
                 default:
                     return null;
@@ -1257,13 +1565,20 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     /** 要几道类似的题：定一道基准题，把库里挂好的同类型题给他 */
     private String handleSimilar(Long userId, Long sessionId, Long userMessageId,
                                  AgentChatDTO dto, String content, Map<String, Object> payload) {
+        // 话里点名了哪道题就按哪道；说「刚才那题」就回到对话焦点；否则才用当前打开的题
         Problem base = null;
-        if (dto.getProblemId() != null) {
+        Long namedId = extractExplicitProblemId(content);
+        if (namedId != null) {
+            base = problemService.getById(namedId);
+        }
+        if (base == null && (dto.getProblemId() == null || refersToPreviousProblem(content))) {
+            base = recallFocus(sessionId);
+        }
+        if (base == null && dto.getProblemId() != null) {
             base = problemService.getById(dto.getProblemId());
         }
         if (base == null) {
-            // 他可能是从错题卡片上点「找类似的」过来的，话里带着题名
-            base = matchProblemInText(content);
+            base = recallFocus(sessionId);
         }
         if (base == null) {
             return "先说清是哪道题的类似题——在题目页面直接问我，或者把题名带上，"
@@ -1340,37 +1655,281 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         return best;
     }
 
+    // ------------------------------------------------------------------ 对话焦点（「该题 / 刚才那题」）
+
+    private void rememberFocus(Long sessionId, Long problemId, Long messageId) {
+        if (sessionId == null || problemId == null) {
+            return;
+        }
+        Problem problem = problemService.getById(problemId);
+        if (problem == null) {
+            return;
+        }
+        SESSION_FOCUS.put(sessionId, new ProblemFocus(problemId, messageId));
+    }
+
+    /** 拿这条会话最近一次落到哪道题；内存没有就从最近消息里倒推（重启后也能接上） */
+    private Problem recallFocus(Long sessionId) {
+        if (sessionId == null) {
+            return null;
+        }
+        ProblemFocus focus = SESSION_FOCUS.get(sessionId);
+        if (focus != null) {
+            Problem problem = problemService.getById(focus.problemId);
+            if (problem != null) {
+                return problem;
+            }
+            SESSION_FOCUS.remove(sessionId);
+        }
+        Problem fromHistory = recallFocusFromMessages(sessionId);
+        if (fromHistory != null) {
+            rememberFocus(sessionId, fromHistory.getId(), null);
+        }
+        return fromHistory;
+    }
+
+    private Problem recallFocusFromMessages(Long sessionId) {
+        List<AgentMessage> recent = messageMapper.selectList(new LambdaQueryWrapper<AgentMessage>()
+                .eq(AgentMessage::getSessionId, sessionId)
+                .orderByDesc(AgentMessage::getId)
+                .last("LIMIT 24"));
+        for (AgentMessage message : recent) {
+            String text = message.getContent();
+            if (StrUtil.isBlank(text)) {
+                continue;
+            }
+            if ("assistant".equals(message.getRole())) {
+                // 「找类似的题」回复里有三四个链接，第一句才是基准题
+                Matcher base = SIMILAR_BASE_PATTERN.matcher(text);
+                if (base.find()) {
+                    Problem problem = matchProblemInText(base.group(1));
+                    if (problem != null) {
+                        return problem;
+                    }
+                }
+                Matcher link = PROBLEM_LINK_PATTERN.matcher(text);
+                if (link.find()) {
+                    Problem problem = problemService.getProblemDetail(Long.valueOf(link.group(1)));
+                    if (problem != null) {
+                        return problem;
+                    }
+                }
+            } else if ("user".equals(message.getRole())) {
+                Long id = extractExplicitProblemId(text);
+                if (id != null) {
+                    Problem problem = problemService.getProblemDetail(id);
+                    if (problem != null) {
+                        return problem;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 动作处理完把结果落成新的对话焦点：收藏了哪道、推荐了哪道、判的哪道 */
+    private void rememberFocusFromPayload(Long sessionId, Long messageId, Map<String, Object> payload) {
+        if (sessionId == null || payload == null || payload.isEmpty() || payload.get("type") == null) {
+            return;
+        }
+        String type = String.valueOf(payload.get("type"));
+        Long problemId = null;
+        if ("similar".equals(type)) {
+            problemId = toLongOrNull(payload.get("baseId"));
+        } else if ("wrong".equals(type)) {
+            Object list = payload.get("problems");
+            if (list instanceof List && !((List<?>) list).isEmpty()
+                    && ((List<?>) list).get(0) instanceof WrongProblemVO) {
+                problemId = ((WrongProblemVO) ((List<?>) list).get(0)).getId();
+            }
+        } else {
+            problemId = toLongOrNull(payload.get("problemId"));
+        }
+        if (problemId != null && problemId > 0) {
+            rememberFocus(sessionId, problemId, messageId);
+        }
+    }
+
+    private boolean focusIsRecent(Long sessionId, Long currentMessageId) {
+        ProblemFocus focus = SESSION_FOCUS.get(sessionId);
+        if (focus == null) {
+            return false;
+        }
+        if (focus.messageId == null || currentMessageId == null) {
+            return true;
+        }
+        return currentMessageId - focus.messageId <= FOCUS_STICKY_MESSAGES;
+    }
+
+    /** 这句话里明确点出的题：先是题名，再是「第 3 题 / 第三题」 */
+    private Long extractExplicitProblemId(String content) {
+        if (StrUtil.isBlank(content)) {
+            return null;
+        }
+        Problem named = matchProblemInText(content);
+        if (named != null) {
+            return named.getId();
+        }
+        return parseProblemNumberInText(content);
+    }
+
+    private Long parseProblemNumberInText(String content) {
+        if (StrUtil.isBlank(content)) {
+            return null;
+        }
+        Matcher arabic = PROBLEM_NUM_PATTERN.matcher(content);
+        if (arabic.find()) {
+            return Long.valueOf(arabic.group(1));
+        }
+        Matcher tail = PROBLEM_NUM_TAIL_PATTERN.matcher(content);
+        if (tail.find()) {
+            return Long.valueOf(tail.group(1));
+        }
+        Matcher chinese = PROBLEM_CN_NUM_PATTERN.matcher(content);
+        if (chinese.find()) {
+            int number = parseChineseNumber(chinese.group(1));
+            return number > 0 ? (long) number : null;
+        }
+        return null;
+    }
+
+    private int parseChineseNumber(String text) {
+        if (StrUtil.isBlank(text)) {
+            return 0;
+        }
+        int total = 0;
+        int current = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            int digit = -1;
+            switch (ch) {
+                case '零':
+                case '〇':
+                    digit = 0;
+                    break;
+                case '一':
+                    digit = 1;
+                    break;
+                case '二':
+                case '两':
+                    digit = 2;
+                    break;
+                case '三':
+                    digit = 3;
+                    break;
+                case '四':
+                    digit = 4;
+                    break;
+                case '五':
+                    digit = 5;
+                    break;
+                case '六':
+                    digit = 6;
+                    break;
+                case '七':
+                    digit = 7;
+                    break;
+                case '八':
+                    digit = 8;
+                    break;
+                case '九':
+                    digit = 9;
+                    break;
+                default:
+                    break;
+            }
+            if (digit >= 0) {
+                current = digit;
+            } else if (ch == '十') {
+                total += (current == 0 ? 1 : current) * 10;
+                current = 0;
+            } else if (ch == '百') {
+                total += (current == 0 ? 1 : current) * 100;
+                current = 0;
+            } else {
+                return 0;
+            }
+        }
+        total += current;
+        return total;
+    }
+
+    /** 「该题 / 刚才那题 / 上一题 / 收藏它」——明确指回上文，而不是当前页面 */
+    private boolean refersToPreviousProblem(String content) {
+        return containsAny(content, "该题", "刚才那题", "刚刚那题", "上面那题", "上一题",
+                "前面那题", "之前那题", "那道题", "那个题", "刚才那个", "刚刚那个", "刚才那道",
+                "收藏它", "取消收藏它", "就它");
+    }
+
+    private Long toLongOrNull(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return Long.valueOf(String.valueOf(value));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------ 帮他收藏 / 发讨论
 
-    /** 定位这次要操作的题：优先「他现在打开的那道」，其次从话里认题名 */
-    private Problem resolveTargetProblem(AgentChatDTO dto, String content) {
-        Problem problem = null;
+    /** 定位这次要操作的题：话里点名的题 > 上文指代（该题/刚才那题）> 当前打开的题 > 对话焦点 */
+    private Problem resolveTargetProblem(AgentChatDTO dto, String content,
+                                         Long sessionId, Long userMessageId) {
+        Long namedId = extractExplicitProblemId(content);
+        if (namedId != null) {
+            Problem named = problemService.getProblemDetail(namedId);
+            if (named != null) {
+                rememberFocus(sessionId, named.getId(), userMessageId);
+                return named;
+            }
+        }
+
+        Problem focus = recallFocus(sessionId);
+        // 「该题 / 刚才那题 / 收藏它」明确指回上文，优先用对话焦点
+        if (focus != null && refersToPreviousProblem(content) && focusIsRecent(sessionId, userMessageId)) {
+            return focus;
+        }
+
         if (dto.getProblemId() != null) {
-            problem = problemService.getProblemDetail(dto.getProblemId());
+            Problem page = problemService.getProblemDetail(dto.getProblemId());
+            if (page != null) {
+                rememberFocus(sessionId, page.getId(), userMessageId);
+                return page;
+            }
         }
-        if (problem == null) {
-            problem = matchProblemInText(content);
-        }
-        return problem;
+        return focus;
     }
 
     /** 「帮我收藏这题」→ 真去收藏；说「取消收藏」就取消 */
-    private String handleCollect(Long userId, AgentChatDTO dto, String content) {
-        Problem problem = resolveTargetProblem(dto, content);
+    private String handleCollect(Long userId, Long sessionId, Long userMessageId,
+                                 AgentChatDTO dto, String content,
+                                 Map<String, Object> payload) {
+        Problem problem = resolveTargetProblem(dto, content, sessionId, userMessageId);
         if (problem == null) {
             return "收藏哪道题？在题目页面直接跟我说，或者把题号、题名带上，"
                     + "比如「帮我收藏爬楼梯问题」。";
         }
         boolean cancel = containsAny(content, "取消", "移除", "去掉", "删掉", "不收藏", "别收藏");
+        boolean collected = collectService.isCollected(userId, problem.getId());
+        // 先把界面状态喂给前端：不管这次是新增、取消还是本来就那样，页面都以这里为准
+        payload.put("type", "collect");
+        payload.put("problemId", problem.getId());
+        payload.put("problemTitle", problem.getTitle());
+        payload.put("collected", cancel ? false : true);
         String link = "[" + problem.getTitle() + "](/problem/" + problem.getId() + ")";
         if (cancel) {
-            if (!collectService.isCollected(userId, problem.getId())) {
+            if (!collected) {
                 return "「" + problem.getTitle() + "」本来就没在你的收藏里，不用取消。";
             }
             collectService.cancelCollect(userId, problem.getId());
             return "行，" + link + " 给你从收藏里拿掉了。";
         }
-        if (collectService.isCollected(userId, problem.getId())) {
+        if (collected) {
             return "「" + problem.getTitle() + "」你早收藏过了，在个人主页「收藏题目」里躺着呢。";
         }
         collectService.collect(userId, problem.getId());
@@ -1378,8 +1937,10 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
     }
 
     /** 「帮我在这题下发个讨论：……」→ 发到这道题的讨论区 */
-    private String handleDiscussion(Long userId, AgentChatDTO dto, String content) {
-        Problem problem = resolveTargetProblem(dto, content);
+    private String handleDiscussion(Long userId, Long sessionId, Long userMessageId,
+                                    AgentChatDTO dto, String content,
+                                    Map<String, Object> payload) {
+        Problem problem = resolveTargetProblem(dto, content, sessionId, userMessageId);
         if (problem == null) {
             return "发哪道题的讨论？在题目页面直接跟我说，或者把题号、题名带上。";
         }
@@ -1390,6 +1951,12 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
         }
         Note existing = noteService.getNote(userId, problem.getId());
         noteService.saveOrUpdateNote(userId, problem.getId(), body);
+        // 发布成功才通知前端刷新讨论区，避免没发出去也刷新一遍
+        payload.put("type", "discussion");
+        payload.put("problemId", problem.getId());
+        payload.put("problemTitle", problem.getTitle());
+        payload.put("content", body);
+        payload.put("replaced", existing != null);
         String link = "[" + problem.getTitle() + "](/problem/" + problem.getId() + ")";
         if (existing != null) {
             return "发上去了，" + link + " 的讨论区能看到。\n"
@@ -1873,6 +2440,28 @@ public class AgentServiceImpl extends ServiceImpl<AgentSessionMapper, AgentSessi
                     .split(" ")[0]).append(" ").append(StatsUtil.asLong(row.get("cnt"))).append(" 次；");
         }
         sb.append("\n");
+
+        List<SubmitRecord> latest = submitRecordService.list(new LambdaQueryWrapper<SubmitRecord>()
+                .eq(SubmitRecord::getUserId, userId)
+                .eq(SubmitRecord::getProblemId, problemId)
+                .orderByDesc(SubmitRecord::getId)
+                .last("LIMIT 1"));
+        if (!latest.isEmpty()) {
+            SubmitRecord record = latest.get(0);
+            sb.append("- 最近一次提交：")
+                    .append(AgentAnalysisService.friendlyStatus(record.getStatus()))
+                    .append("，用时 ").append(record.getTimeUsed() == null ? "未记录" : record.getTimeUsed() + " ms")
+                    .append("，内存 ").append(record.getMemoryUsed() == null ? "未记录" : record.getMemoryUsed() + " KB")
+                    .append("\n");
+            if (StrUtil.isNotBlank(record.getErrorMessage())) {
+                sb.append("- 最近一次报错：\n```\n")
+                        .append(StrUtil.maxLength(record.getErrorMessage(), 800)).append("\n```\n");
+            }
+            if (StrUtil.isNotBlank(record.getCode())) {
+                sb.append("- 他最近写的代码（供你判断卡在哪，不要整段复述）：\n```java\n")
+                        .append(StrUtil.maxLength(record.getCode(), 2500)).append("\n```\n");
+            }
+        }
         return sb.toString();
     }
 

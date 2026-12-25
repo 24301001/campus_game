@@ -202,7 +202,20 @@ def add_message(sid: str, uid: int, role: str, content: str, tool: str = "", ref
         "VALUES(?,?,?,?,?,?,?,?,?,?)",
         (sid, uid, role, content, tool, refs, int(time.time()), int(no_source or 0), src or "",
          image or ""))
+    if int(cur.lastrowid) % 25 == 0:      # 每 25 条顺手裁一次，不必每条都扫全表
+        prune_messages(uid)
     return int(cur.lastrowid)
+
+
+MESSAGE_KEEP = 600     # 每个账号只留最近 600 条消息（约 300 轮问答）
+
+
+def prune_messages(uid: int) -> None:
+    """聊得再多，库里也只留最近 MESSAGE_KEEP 条；更早的旧账从旧往新删。"""
+    conn().execute(
+        "DELETE FROM message WHERE user_id=? AND id NOT IN "
+        "(SELECT id FROM message WHERE user_id=? ORDER BY id DESC LIMIT ?)",
+        (uid, uid, MESSAGE_KEEP))
 
 
 def list_messages(sid: str, uid: int, limit: int = 40) -> list[dict]:

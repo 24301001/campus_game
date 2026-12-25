@@ -3,12 +3,15 @@
    层序（2026-11-04 用户反馈后重排）：
      ① #bldRoot 只放地图上那几颗「i」，z-index 45 —— 压在公告/留言板/私聊/每日任务下面；
      ② #bldLayer 放楼的小页面和提示，z-index 80 —— 打开时盖住一切大厅面板。 */
+/* 两层共用的主题变量与基础排版：背景/深底/描边/正文/次要文字/金/青/警告这一套色板，
+   整层铺满视口、默认不接收鼠标事件（只有内部可交互元素单独打开），字体统一 13px 系统无衬线。 */
 #bldRoot,#bldLayer{--b-bg:#1d2129;--b-deep:#11151b;--b-line:#475261;--b-ink:#f3efe3;--b-muted:#b9c9d5;
   --b-gold:#ffd76e;--b-teal:#7fd6c8;--b-warn:#ffce8a;
   position:fixed;inset:0;pointer-events:none;
   color:var(--b-ink);font:13px/1.55 system-ui,"Microsoft YaHei",sans-serif}
 #bldRoot{z-index:45}
 #bldLayer{z-index:80}
+/* 基础重置：统一边框盒模型、强制隐藏带 hidden 的节点、按钮继承字体并显示手型。 */
 :is(#bldRoot,#bldLayer) *{box-sizing:border-box}
 :is(#bldRoot,#bldLayer) [hidden]{display:none!important}
 :is(#bldRoot,#bldLayer) button{font:inherit;cursor:pointer}
@@ -18,12 +21,16 @@
 :is(#bldRoot,#bldLayer) canvas{display:block;image-rendering:pixelated;box-shadow:none}
 
 /* ---------------- 楼顶那颗「i」 ---------------- */
+/* 浮标容器 .bld-pins 铺满全屏但不拦截事件；每个 .bld-pin 是 34×34 的透明按钮，
+   由 JS 每帧改写 left/top/transform，translate(-50%,-50%) 让圆心对准锚点，平时带一层向下投影。 */
 :is(#bldRoot,#bldLayer) .bld-pins{position:absolute;inset:0;pointer-events:none}
 :is(#bldRoot,#bldLayer) .bld-pin{position:absolute;width:34px;height:34px;padding:0;border:0;background:none;
   line-height:0;pointer-events:auto;transform:translate(-50%,-50%);will-change:transform,left,top;
   filter:drop-shadow(0 2px 0 rgba(0,0,0,.35))}
+/* 悬停与键盘聚焦的反馈：悬停时图标外圈泛金光，键盘聚焦时加青色圆环描边。 */
 :is(#bldRoot,#bldLayer) .bld-pin:hover{filter:drop-shadow(0 0 7px rgba(255,215,110,.9)) drop-shadow(0 2px 0 rgba(0,0,0,.35))}
 :is(#bldRoot,#bldLayer) .bld-pin:focus-visible{outline:2px solid var(--b-teal);outline-offset:2px;border-radius:50%}
+/* 浮标里的画布铺满按钮，保持像素锐利。 */
 :is(#bldRoot,#bldLayer) .bld-pin > canvas{width:100%;height:100%}
 /* 楼名只在鼠标移上去时露出来：六颗字一直挂着，整张地图就成标签墙了 */
 :is(#bldRoot,#bldLayer) .bld-pin > b{position:absolute;left:50%;top:100%;transform:translateX(-50%);
@@ -33,43 +40,57 @@
 :is(#bldRoot,#bldLayer) .bld-pin:hover > b{opacity:1}
 
 /* ---------------- 楼的小页面 ---------------- */
+/* 楼宇主页遮罩：全屏半透明压暗层，吃掉鼠标事件并居中放置面板。 */
 :is(#bldRoot,#bldLayer) .bld-shade{position:absolute;inset:0;background:rgba(8,10,14,.58);
   display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
+/* 面板主体：最大宽 520px、可内部滚动，深色底 + 细描边 + 圆角，底部一层硬阴影。 */
 :is(#bldRoot,#bldLayer) .bld-panel{width:min(520px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;
   background:var(--b-bg);border:1px solid var(--b-line);border-radius:8px;
   box-shadow:0 8px 0 rgba(0,0,0,.34)}
+/* 面板头部：粘在滚动区顶部，横向排列楼名、统计与关闭按钮，底部有分隔线。 */
 :is(#bldRoot,#bldLayer) .bld-head{display:flex;align-items:center;gap:10px;padding:10px 12px;position:sticky;top:0;
   background:var(--b-bg);border-bottom:1px solid var(--b-line);z-index:2}
 :is(#bldRoot,#bldLayer) .bld-title{font-weight:700;font-size:15px;letter-spacing:.04em;color:var(--b-gold)}
 :is(#bldRoot,#bldLayer) .bld-stat{margin-left:auto;color:var(--b-muted);font-size:12px}
+/* 关闭按钮 ×：透明底、次要文字色，悬停变白。 */
 :is(#bldRoot,#bldLayer) .bld-x{background:transparent;border:0;color:var(--b-muted);font-size:18px;line-height:1;padding:3px 6px}
 :is(#bldRoot,#bldLayer) .bld-x:hover{color:#fff}
+/* 面板内容区：内边距 12px 的竖向弹性布局，各区块之间留 12px 间距。 */
 :is(#bldRoot,#bldLayer) .bld-body{padding:12px;display:flex;flex-direction:column;gap:12px}
+/* 英文副标题：青色小号粗体、加宽字距；下方标签行自动换行，每个标签是灰底描边小胶囊。 */
 :is(#bldRoot,#bldLayer) .bld-sub{margin:0;color:var(--b-teal);font-size:11px;letter-spacing:.18em;font-weight:700}
 :is(#bldRoot,#bldLayer) .bld-tags{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 0}
 :is(#bldRoot,#bldLayer) .bld-tag{background:#2a303b;border:1px solid var(--b-line);border-radius:3px;
   padding:1px 6px;font-size:11px;color:var(--b-muted)}
+/* 简介段落：次要文字色、行高 1.7；第一段改用正文亮色以示强调。 */
 :is(#bldRoot,#bldLayer) .bld-p{margin:6px 0 0;color:var(--b-muted);line-height:1.7}
 :is(#bldRoot,#bldLayer) .bld-p:first-of-type{color:var(--b-ink)}
 
+/* 分区标题行（照片墙 / 留言）：顶部分隔线 + 金色粗体小标题，右侧计数靠右显示。 */
 :is(#bldRoot,#bldLayer) .bld-sec-h{display:flex;align-items:baseline;gap:8px;border-top:1px solid var(--b-line);padding-top:10px}
 :is(#bldRoot,#bldLayer) .bld-sec-h b{color:var(--b-gold);font-size:13px}
 :is(#bldRoot,#bldLayer) .bld-count{margin-left:auto;color:var(--b-muted);font-size:11px}
 
+/* 照片墙：三列等宽网格，格子间距 6px。 */
 :is(#bldRoot,#bldLayer) .bld-wall{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+/* 单张照片按钮：描边圆角小卡片，悬停描边变金色；内部图片按 4:3 裁切铺满。 */
 :is(#bldRoot,#bldLayer) .bld-ph{position:relative;display:block;padding:0;border:1px solid var(--b-line);
   border-radius:5px;overflow:hidden;background:var(--b-deep);line-height:0}
 :is(#bldRoot,#bldLayer) .bld-ph:hover{border-color:var(--b-gold)}
 :is(#bldRoot,#bldLayer) .bld-ph img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+/* 照片底部信息条：由透明到深色的渐变遮罩上，放 14px 上传者头像和昵称，昵称过长用省略号截断。 */
 :is(#bldRoot,#bldLayer) .bld-ph-by{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:4px;
   padding:3px 4px;background:linear-gradient(transparent,rgba(9,12,16,.92));line-height:1.2}
 :is(#bldRoot,#bldLayer) .bld-ph-by i{font-style:normal;color:#e8eef3;font-size:10px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
+/* 空状态提示块：横跨整行、虚线描边、居中的灰色小字。 */
 :is(#bldRoot,#bldLayer) .bld-empty{grid-column:1/-1;padding:14px;text-align:center;color:var(--b-muted);
   border:1px dashed var(--b-line);border-radius:6px;font-size:12px}
 
+/* 上传入口区：主按钮「＋ 上传一张照片」与一句提示文字横向排列，空间不足自动换行。 */
 :is(#bldRoot,#bldLayer) .bld-up{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 :is(#bldRoot,#bldLayer) .bld-hint{color:var(--b-muted);font-size:11px;flex:1;min-width:120px}
+/* 通用按钮样式：深底描边圆角，悬停变金色；.bld-primary 为主按钮青色描边；禁用态半透明且不显示手型。 */
 :is(#bldRoot,#bldLayer) .bld-btn{border:1px solid var(--b-line);background:var(--b-deep);color:var(--b-ink);
   border-radius:4px;padding:5px 10px}
 :is(#bldRoot,#bldLayer) .bld-btn:hover{border-color:var(--b-gold);color:var(--b-gold)}
@@ -78,16 +99,21 @@
 :is(#bldRoot,#bldLayer) .bld-btn[disabled]{opacity:.55;cursor:default;border-color:var(--b-line);color:var(--b-muted)}
 
 /* 选完图 → 写寄语的这一步 */
+/* 写寄语区块：深色底 + 青色描边的圆角卡片，内部纵向排列缩略图、多行输入框和按钮行，间距 7px。 */
 :is(#bldRoot,#bldLayer) .bld-compose{display:flex;flex-direction:column;gap:7px;padding:9px;border-radius:6px;
   background:var(--b-deep);border:1px solid var(--b-teal)}
+/* 待上传缩略图：最大高 150px、宽度自适应并水平居中。 */
 :is(#bldRoot,#bldLayer) .bld-cmp-img{max-height:150px;width:auto;max-width:100%;border-radius:4px;align-self:center}
+/* 寄语多行输入框：占满整行、可纵向拉伸，深色底浅色文字，聚焦时描边变金色。 */
 :is(#bldRoot,#bldLayer) .bld-cmp{width:100%;min-height:52px;resize:vertical;padding:7px 8px;border-radius:4px;
   border:1px solid var(--b-line);background:#0c1015;color:var(--b-ink);font:inherit}
 :is(#bldRoot,#bldLayer) .bld-cmp:focus{outline:none;border-color:var(--b-gold)}
+/* 按钮行：挂上墙/取消按钮靠左，字数计数靠右显示。 */
 :is(#bldRoot,#bldLayer) .bld-cmp-row{display:flex;align-items:center;gap:8px}
 :is(#bldRoot,#bldLayer) .bld-cmp-row span{margin-left:auto;color:var(--b-muted);font-size:11px}
 
 /* ---------------- 留言 ---------------- */
+/* 留言列表：竖向排列，每条留言左侧是 22px 头像，右侧是昵称 + 时间行与留言正文，正文自动断词换行。 */
 :is(#bldRoot,#bldLayer) .bld-cmts{display:flex;flex-direction:column;gap:8px}
 :is(#bldRoot,#bldLayer) .bld-cmt{display:flex;gap:8px;align-items:flex-start}
 :is(#bldRoot,#bldLayer) .bld-cmt-main{flex:1;min-width:0}
@@ -95,23 +121,28 @@
 :is(#bldRoot,#bldLayer) .bld-cmt-h b{font-size:12px;color:var(--b-ink)}
 :is(#bldRoot,#bldLayer) .bld-cmt-h span{color:var(--b-muted);font-size:11px}
 :is(#bldRoot,#bldLayer) .bld-cmt-t{margin:1px 0 0;color:var(--b-muted);word-break:break-word}
+/* 留言表单：顶部分隔线，头像 + 输入框 + 发布按钮横向排列；输入框占满剩余宽度，聚焦描边变金色。 */
 :is(#bldRoot,#bldLayer) .bld-cfmt{display:flex;gap:7px;align-items:flex-start;border-top:1px solid var(--b-line);padding-top:10px}
 :is(#bldRoot,#bldLayer) .bld-cfmt input{flex:1;min-width:0;padding:7px 8px;border-radius:4px;border:1px solid var(--b-line);
   background:#0c1015;color:var(--b-ink);font:inherit}
 :is(#bldRoot,#bldLayer) .bld-cfmt input:focus{outline:none;border-color:var(--b-gold)}
 
 /* 头像：MPLook.avatar() 出的 24×24 画布 */
+/* 头像容器：不参与弹性压缩，圆角小方块、深灰底与描边，内部画布铺满。 */
 :is(#bldRoot,#bldLayer) .bld-av{flex:none;border-radius:3px;overflow:hidden;background:#2a303b;
   border:1px solid var(--b-line);line-height:0}
 :is(#bldRoot,#bldLayer) .bld-av canvas{width:100%;height:100%}
 
 /* ---------------- 明信片 ---------------- */
+/* 明信片遮罩：比楼宇主页更深的半透明全屏层，同样居中卡片并拦截鼠标事件。 */
 :is(#bldRoot,#bldLayer) .bld-postshade{position:absolute;inset:0;background:rgba(6,8,11,.74);
   display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:auto}
+/* 明信片卡片：奶油色纸张底、米色描边与硬阴影，楷体字，最大宽 440px，纵向结构。 */
 :is(#bldRoot,#bldLayer) .bld-card{width:min(440px,100%);max-height:100%;display:flex;flex-direction:column;
   background:#f7f0dd;border-radius:4px;overflow:hidden;position:relative;
   box-shadow:0 10px 0 rgba(0,0,0,.4),0 0 0 1px #cbbd99;color:#2a2418;
   font-family:"Kaiti SC","STKaiti","KaiTi",Georgia,serif}
+/* 卡片上半部：米色相框底托着照片（最大高 52vh、按比例完整显示），右上角斜盖一枚红色虚线邮票方章（内容为楼名前两字）。 */
 :is(#bldRoot,#bldLayer) .bld-card-top{position:relative;background:#e7ddc4;padding:9px 9px 7px;flex:none}
 :is(#bldRoot,#bldLayer) .bld-card-img{display:block;width:100%;max-height:52vh;object-fit:contain;background:#dcd2ba;
   border:1px solid #c2b492}
@@ -120,26 +151,33 @@
   display:flex;align-items:center;justify-content:center;text-align:center;
   font-size:15px;font-weight:700;line-height:1.15;letter-spacing:.05em;padding:2px;
   font-family:"Kaiti SC","STKaiti","KaiTi",serif}
+/* 卡片下半部纸条：可滚动，纵向排列元信息、寄语正文和页脚，间距 6px。 */
 :is(#bldRoot,#bldLayer) .bld-card-body{padding:9px 12px 12px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+/* 元信息行：26px 头像、上传者昵称加粗，时间靠右用小号灰色系统字体。 */
 :is(#bldRoot,#bldLayer) .bld-card-meta{display:flex;align-items:center;gap:7px}
 :is(#bldRoot,#bldLayer) .bld-card-meta .bld-av{border-color:#c2b492}
 :is(#bldRoot,#bldLayer) .bld-card-meta b{font-size:13px}
 :is(#bldRoot,#bldLayer) .bld-card-meta time{margin-left:auto;font-size:11px;color:#7a6d52;font-family:system-ui,sans-serif}
+/* 寄语正文：上方虚线分隔，16px 楷体大字、行高 1.75、保留换行并允许断词；没有寄语时用斜体灰字占位。 */
 :is(#bldRoot,#bldLayer) .bld-card-note{margin:2px 0 0;font-size:16px;line-height:1.75;white-space:pre-wrap;
   word-break:break-word;border-top:1px dashed #c2b492;padding-top:7px}
 :is(#bldRoot,#bldLayer) .bld-card-note.bld-blank{color:#8b7f66;font-size:14px;font-style:italic}
+/* 页脚：小号宽字距灰字，左侧英文校名，右侧「像素校园 · 楼名」靠右。 */
 :is(#bldRoot,#bldLayer) .bld-card-foot{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:6px;
   font-size:10px;letter-spacing:.14em;color:#8b7f66;font-family:system-ui,sans-serif}
 :is(#bldRoot,#bldLayer) .bld-card-foot span{margin-left:auto}
+/* 明信片关闭按钮：右上角半透明深色圆钮，层级压在照片之上。 */
 :is(#bldRoot,#bldLayer) .bld-card-x{position:absolute;right:6px;top:2px;z-index:3;border:0;background:rgba(20,16,10,.55);
   color:#fff;width:24px;height:24px;border-radius:50%;font-size:15px;line-height:1;padding:0}
 
 /* ---------------- 提示条 ---------------- */
+/* 底部提示条：底部居中的深色小气泡，单行不换行、超出省略号，不拦截鼠标事件。 */
 :is(#bldRoot,#bldLayer) .bld-toast{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);
   background:rgba(17,21,27,.95);border:1px solid var(--b-line);color:var(--b-ink);
   padding:7px 12px;border-radius:4px;font-size:12px;max-width:80vw;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 
+/* 窄屏适配（≤420px）：照片墙从三列降为两列，面板占满可用宽度。 */
 @media (max-width:420px){
   :is(#bldRoot,#bldLayer) .bld-wall{grid-template-columns:repeat(2,1fr)}
   :is(#bldRoot,#bldLayer) .bld-panel{width:100%}

@@ -26,6 +26,7 @@ MYSQL_PORT = 3307
 CREATE_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+# 探测本机 127.0.0.1 的指定端口是否已处于监听状态
 def port_open(port: int) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=0.3):
@@ -34,6 +35,7 @@ def port_open(port: int) -> bool:
         return False
 
 
+# 在超时时间内轮询等待端口开放，成功返回 True，超时返回 False
 def wait_port(port: int, timeout: float) -> bool:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -43,20 +45,24 @@ def wait_port(port: int, timeout: float) -> bool:
     return port_open(port)
 
 
+# 打印一行状态信息并立即刷新输出
 def status(message: str) -> None:
     print(message, flush=True)
 
 
+# 在 PATH 中查找可执行程序，找不到返回 None
 def program(name: str) -> str | None:
     return shutil.which(name)
 
 
+# 定位 mysqld 程序：先查 PATH，再尝试已知的本地安装路径
 def mysql_program() -> str | None:
     found = program("mysqld.exe") or program("mysqld")
     known = Path(r"D:\mysql\mysql-9.3.0-winx64\bin\mysqld.exe")
     return found or (str(known) if known.is_file() else None)
 
 
+# 检查指定 Python 解释器是否满足 3.12 及以上版本（学霸姐服务要求）
 def supports_xbg(python: str) -> bool:
     try:
         result = subprocess.run(
@@ -69,6 +75,7 @@ def supports_xbg(python: str) -> bool:
         return False
 
 
+# 为学霸姐挑选可用的 Python 3.12+ 解释器：优先项目 venv，其次当前解释器、py 启动器
 def xbg_python() -> str | None:
     venv = ROOT / "xueba-ge/.venv/Scripts/python.exe"
     if venv.is_file() and supports_xbg(str(venv)):
@@ -91,6 +98,7 @@ def xbg_python() -> str | None:
     return None
 
 
+# 只读的启动前自检：逐项检查依赖、程序、索引是否存在，并列出关键端口占用情况
 def ready_report() -> None:
     """Read-only preflight, useful before changing any running processes."""
     checks = [
@@ -113,6 +121,7 @@ def ready_report() -> None:
         status(f"端口 {port}: {'已监听' if port_open(port) else '空闲'}")
 
 
+# 判断当前 Python 能否导入指定模块
 def module_available(name: str) -> bool:
     try:
         __import__(name)
@@ -121,11 +130,14 @@ def module_available(name: str) -> bool:
         return False
 
 
+# 服务启动器：负责拉起并记录子进程、日志与退出清理
 class Launcher:
+    # 初始化启动器：建立子进程记录列表并确保日志目录存在
     def __init__(self) -> None:
         self.children: list[tuple[str, subprocess.Popen, object]] = []
         LOGS.mkdir(parents=True, exist_ok=True)
 
+    # 启动一个服务进程：端口已在监听则保留现有进程；否则后台运行、写日志并等待端口就绪
     def start(
         self,
         name: str,
@@ -169,6 +181,7 @@ class Launcher:
         status(f"[启动中] {name}：暂未监听 {port}，稍后可查看 {log_path}")
         return False
 
+    # 按需用本地 Maven 离线构建算法哥后端 jar：jar 比源码新则跳过
     def build_agent(self) -> bool:
         backend = ROOT / "campus_game/backend"
         jar = backend / "target/coding-platform-1.0.0.jar"
@@ -205,6 +218,7 @@ class Launcher:
         status("[就绪] 算法哥后端 Java 包已更新")
         return True
 
+    # 启动算法哥专用隔离 MySQL（127.0.0.1:3307），数据目录未初始化或缺少程序则跳过
     def start_mysql(self) -> bool:
         if port_open(MYSQL_PORT):
             status("[已运行] 算法哥隔离 MySQL：127.0.0.1:3307")
@@ -223,6 +237,7 @@ class Launcher:
             ROOT, timeout=20,
         )
 
+    # 依次启动四个 NPC 服务（保安老丁、学霸姐、食堂阿姨）和算法哥前后端；失败只提示不阻塞大厅
     def start_npcs(self) -> None:
         guard = ROOT / "laoding"
         if (guard / "server/app.py").is_file() and module_available("fastapi"):
@@ -303,6 +318,7 @@ class Launcher:
         else:
             status("[未启动] 算法哥前端：缺少 Node 或原项目 Vite 依赖；大厅可继续使用")
 
+    # 停止由本启动器拉起的全部子进程（Windows 用 taskkill 结束进程树）并关闭日志文件
     def stop(self) -> None:
         for name, child, log in reversed(self.children):
             if child.poll() is None:
@@ -322,6 +338,7 @@ class Launcher:
             log.close()
 
 
+# 命令行入口：解析 --check/--open 参数，启动大厅并等待联机端口就绪，再启动 NPC 并监控子进程
 def main() -> int:
     if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

@@ -8,14 +8,6 @@ export const login = (data) => {
   })
 }
 
-export const register = (data) => {
-  return request({
-    url: '/auth/register',
-    method: 'post',
-    data
-  })
-}
-
 export const sendVerificationEmail = (data) => {
   return request({
     url: '/auth/send-verification-email',

@@ -9,7 +9,7 @@ import com.coding.platform.vo.UserStatsVO;
 
 public interface UserService extends IService<User> {
 
-    LoginVO login(LoginDTO loginDTO);
+    LoginVO login(LoginDTO loginDTO, String ip);
 
     void register(RegisterDTO registerDTO);
 

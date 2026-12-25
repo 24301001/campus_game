@@ -107,9 +107,14 @@
     .leaderboardLatest { background: #28514c; }
     body.story #leaderboardBtn, body.story #race-home .race-line { display: none; }
     body.story { background: #0e1829; }
-    body.story #view :is(canvas,video,img) { filter: brightness(.8) saturate(.85); }
+    body.story #view :is(canvas,video,img) { filter: brightness(.93) saturate(.94); }
     header button { font-size: 14px; }
     @media (max-width: 640px) { header { gap: 6px; } header p { width: 100%; order: 5; } }
+    #soloQuality7 {padding:6px 9px; background:#0e1f28; color:#98f4ce; border:1px solid #46626d; border-radius:6px; font:inherit}
+    #mode7 {display:inline-flex; align-items:center; gap:6px; font-size:13px;color:#d9ede7}
+    #mode7[hidden]{display:none}
+    #notice:not([hidden]){background:radial-gradient(ellipse at center,#193642,#0c171e);color:#d7eee6;z-index:2;font-size:15px;padding:12px;pointer-events:auto}
+    #live,#video,#stream{image-rendering:auto}
   </style>
 </head>
 <body data-public="yes" data-video="yes" data-video-codec="avc1.42C01F">
@@ -126,6 +131,7 @@
     <section id="race-home" hidden aria-label="多人联机">
       <div class="race-line">
         <strong>400 米对战</strong>
+        <label id="mode7">单人画质<select id="soloQuality7" aria-label="单人画质"><option value="clear" selected>最高画质 · 864×486</option><option value="smooth">流畅 · 640×360</option></select></label>
         <input id="nickname" aria-label="参赛昵称" maxlength="12" placeholder="昵称（选填）">
         <button id="solo-training" type="button">自由练习</button>
         <button id="create-room">创建房间</button>
@@ -282,6 +288,10 @@
 
     const el = id => document.getElementById(id);
     const soloCodec = document.body.dataset.videoCodec;
+    const quality7 = document.getElementById('soloQuality7');
+    try { if(localStorage.getItem('trackQuality9')==='smooth')quality7.value='smooth' }catch{}
+    quality7.onchange=()=>{try{localStorage.setItem('trackQuality9',quality7.value)}catch{}};
+    document.getElementById('mode7').hidden=soloCodec!=='avc1.42C01F';
     let race = null, canStep = false, boardKey = '', roundPending = false;
     const home = el('race-home'), panel = el('race-panel'), places = el('places');
     const prepare = el('ready-race'), go = el('go-race'), invite = el('invite');
@@ -297,6 +307,8 @@
       el('nickname').value = (nickname || '').trim().slice(0, 12);
       if (challenge) {
         document.body.classList.add('story');
+        startButton.before(el('mode7'));
+        new MutationObserver(()=>el('mode7').hidden=startButton.hidden||soloCodec!=='avc1.42C01F').observe(startButton,{attributes:true,attributeFilter:['hidden']});
         document.title = '西操场 · 阿凯的夜跑挑战';
         document.querySelector('h1').textContent = '阿凯的夜跑挑战';
         startButton.textContent = '上跑道';
@@ -340,9 +352,10 @@
       el('bot-options').hidden = !lobby || host !== me || lanes.length >= 3 || Boolean(race.story);
       addBot.disabled = roundPending || !state.ready;
       go.hidden = !lobby || host !== me;
+      if(lobby&&hasPicture9&&view.dataset.sourceSize)el('trial-mode').textContent+=' · '+view.dataset.sourceSize;
       prepare.disabled = roundPending || !state.ready;
       prepare.textContent = player.ready ? '取消准备' : '准备';
-      go.disabled = !state.ready || roundPending || lanes.length < 2 || !lanes.every(s => s.ready);
+      go.disabled = !hasPicture9 || !state.ready || roundPending || lanes.length < 2 || !lanes.every(s => s.ready);
       el('step-pads').hidden = !active;
       const cue = phase === 'countdown' ? String(Math.max(1, Math.ceil(remaining/1000))) :
         phase === 'running' && state.elapsed < .7 ? '跑！' : '';
@@ -403,7 +416,7 @@
       joining = startButton.disabled = training.disabled = createRoom.disabled = joinRoom.disabled = true;
       try {
         const result = await fetch(mode, {method:'POST',headers:{...headers,
-          'X-Race-Code':create ? '' : code,'X-Runner-Name':encodeURIComponent(el('nickname').value.trim())}});
+          'X-Practice-Quality':(mode==='practice'||mode==='story')?quality7.value:'clear', 'X-Race-Code':create ? '' : code,'X-Runner-Name':encodeURIComponent(el('nickname').value.trim())}});
         if (!result.ok) throw new Error((await result.json()).error);
         joined = true;
         home.hidden = startButton.hidden = true;
@@ -527,7 +540,29 @@
       }
     }
 
+    let hasPicture9=false, retry9=0;
+    function picture9(w,h){
+      if(!w||!h||hasPicture9)return;
+      hasPicture9=true;clearTimeout(retry9);notice.onclick=null;
+      view.dataset.sourceSize=w+'×'+h;
+      if(!exporting)notice.hidden=true;
+    }
+    function waitPicture9(){
+      hasPicture9=false;clearTimeout(retry9);
+      if(race?.phase==='lobby')go.disabled=true;
+      if(!exporting){
+        notice.hidden=false;notice.textContent='正在接收跑道画面…';
+        retry9=setTimeout(()=>{
+          if(!hasPicture9&&ready&&!exporting){
+            notice.textContent='画面加载较慢，点击重连';
+            notice.onclick=()=>{notice.onclick=null;startPlayback()};
+          }
+        },8500)
+      }
+    }
     function stopPlayback() {
+      hasPicture9=false;clearTimeout(retry9);notice.onclick=stream.onload=null;
+      delete view.dataset.sourceSize;
       if (playback) {
         const current = playback;
         playback = null;
@@ -582,14 +617,14 @@
       let request = 0;
       let lastPaint = -Infinity;
       let lastTimestamp = 0;
-      let interval = 50;
+      let interval = 40;
 
       function paint(now) {
         request = 0;
         if (!pending || signal.aborted) return;
         // A burst may contain multiple decoded pictures within a single display refresh.
         // Space very close arrivals without holding a queue of old poses.
-        if (now - lastPaint < Math.min(31, interval * .65)) {
+        if (now - lastPaint < Math.min(20, interval * .48)) {
           request = requestAnimationFrame(paint);
           return;
         }
@@ -601,7 +636,7 @@
             live.height = frame.displayHeight;
           }
           context.drawImage(frame, 0, 0);
-          live.hidden = false;
+          live.hidden = false;picture9(live.width,live.height);
           lastPaint = now;
         } finally {
           frame.close();
@@ -634,7 +669,7 @@
       if (!context) return fallback();
       const signal = current.abort.signal;
       const present = livePresenter(context, signal);
-      let timeout = setTimeout(fallback, 3500);
+      let timeout = setTimeout(fallback, 5000);
       signal.addEventListener('abort', () => clearTimeout(timeout), {once: true});
       const decoder = new VideoDecoder({
         output(frame) {
@@ -683,7 +718,8 @@
           if (size < 5 || (data[0] & 15) !== 7) throw new Error('Expected an AVC packet');
           if (data[1] === 0) {
             const description = data.subarray(5);
-            decoder.configure({codec: document.body.dataset.videoCodec, description, optimizeForLatency: true});
+            const codec=description.length>=4?'avc1.'+Array.from(description.subarray(1,4),x=>x.toString(16).padStart(2,'0')).join(''):document.body.dataset.videoCodec;
+            decoder.configure({codec, description, optimizeForLatency:true});
           } else if (data[1] === 1) {
             // Preserve source timing when several tags arrive in a single network read.
             const pts = (tag.getUint32(3) & 0xffffff) + tag.getUint8(7) * 0x1000000;
@@ -710,7 +746,7 @@
     }
 
     function startPlayback(direct = true) {
-      stopPlayback();
+      stopPlayback();waitPicture9();
       if (direct && online && document.body.dataset.video === 'yes' && window.VideoDecoder && window.EncodedVideoChunk) {
         const current = {abort: new AbortController()};
         playback = current;
@@ -721,6 +757,7 @@
         return;
       }
       const showImages = () => {
+        stream.onload=()=>picture9(stream.naturalWidth,stream.naturalHeight);
         stream.src = 'frames';
         stream.hidden = false;
       };
@@ -737,7 +774,7 @@
       playback = current;
       const fallback = () => {
         if (playback !== current) return;
-        stopPlayback();
+        stopPlayback();waitPicture9();
         showImages();
       };
       const timeout = setTimeout(fallback, 3500);
@@ -746,7 +783,7 @@
         hasPlayed = true;
         video.playbackRate = 1;
         clearTimeout(timeout);
-        video.hidden = false;
+        video.hidden = false;picture9(video.videoWidth,video.videoHeight);
       }, {once: true, signal});
       video.addEventListener('error', fallback, {once: true, signal});
       source.addEventListener('sourceopen', async () => {
@@ -1228,14 +1265,15 @@
           connectInput();
           startPlayback();
           metrics.hidden = false;
-          notice.hidden = true;
+          notice.hidden = hasPicture9;
           controls.forEach(control => { control.disabled = false; });
           if (!online) loadLooks();
           view.focus({preventScroll: true});
         }
         if (state.ready) {
           syncFinish(state);
-          notice.hidden = !exporting || !live.hidden;
+          if(!stream.hidden&&stream.naturalWidth)picture9(stream.naturalWidth,stream.naturalHeight);
+          notice.hidden = exporting ? !live.hidden : hasPicture9;
           if (exporting && live.hidden) notice.textContent = movieMessage;
           replaying = Boolean(state.flags & 64);
           renderedLook = state.look;

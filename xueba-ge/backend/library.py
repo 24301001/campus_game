@@ -39,6 +39,12 @@ DEFAULT_GRADE = "未分级"
 _TYPE_LABEL = {"textbook": "教材", "outline": "提纲/统计", "past_paper": "真题", "campus_info": "校园"}
 
 
+def _local_path(raw: str) -> str:
+    """对账单里的路径 -> 本机路径。兼容 Windows 反斜杠；相对路径显式拼项目根。"""
+    path = (raw or "").replace("\\", os.sep)
+    return path if os.path.isabs(path) else os.path.join(ROOT, path)
+
+
 def _grade_map(corpus: dict) -> dict:
     return {k: v for k, v in (corpus.get("课程年级") or {}).items() if not k.startswith("_")}
 
@@ -89,8 +95,9 @@ def build_payload(chunks: list[dict], corpus: dict) -> dict:
             b["pages"] = len(b.pop("_pages"))
             # 教材原件 2026-09-29 起不再从本机发（版权口径降级）：面板改挂「网盘」外链。
             # 往年卷是学校自己的题，原件仍走本地下载。
-            b["download_pdf"] = (bool(pdf_by_id.get(b["book_id"]))
-                                 and b["source_type"] != "textbook")
+            pdf = pdf_by_id.get(b["book_id"]) or ""
+            b["download_pdf"] = (bool(pdf) and b["source_type"] != "textbook"
+                                 and os.path.isfile(_local_path(pdf)))
             b["share_url"] = share.get("url", "") if b["source_type"] == "textbook" else ""
             b["download_md"] = b["book_id"] in md_ids and os.path.exists(
                 os.path.join(ROOT, "kb", "sources", f"{b['book_id']}.md"))
@@ -131,15 +138,12 @@ def resolve(corpus: dict, kind: str, book_id: str) -> tuple[str | None, str]:
             # 教材原件走网盘（面板「网盘」按钮），本机这条路 2026-09-29 起封死 ——
             # 不是改口径，是降级传播面：服务器不再对外发整本教材（README §10 第 36 条）
             return None, "教材原件已改走网盘分享，请用面板上的「网盘」按钮"
-        path = (entry or {}).get("PDF") or ""
-        if not path:
+        raw = (entry or {}).get("PDF") or ""
+        if not raw:
             return None, "这份资料没有登记原件路径"
+        path = _local_path(raw)
     else:
         return None, "只支持下载 pdf 原件或 md 语料"
-    # 相对路径一律**显式拼到项目根** —— 不能用 abspath(相对)：那是按"当前工作目录"解的，
-    # 服务从别的目录起（或组长仓库里换个位置起），同一份对账单会解到别人机器上去。
-    if not os.path.isabs(path):
-        path = os.path.join(ROOT, path)
     real = os.path.realpath(path)
     if not os.path.isfile(real):
         return None, "文件不在（换过机器或被移走，对账单和磁盘不同步）"

@@ -18,4 +18,8 @@ import AgentWatch from '@/views/components/AgentWatch.vue'
 html, body, #app {
   height: 100%;
 }
+
+@media (max-width: 720px) {
+  #app:has(.agent-page) .watch { display: none; }
+}
 </style>

@@ -1,6 +1,8 @@
 /* pixel-3d · 3D 像素小人查看器样式（模块自带，不依赖 mp/theme.css）
    配色一律写成 var(--mp-*, 兜底值)：挂进联机大厅时跟着宿主主题走，
    单独放在别的页面也能自己成立。 */
+/* 查看器根容器：优先读取宿主的 --mp-* 主题变量并落成本地 --p3d-* 变量（读不到就用兜底值），
+   纵向排列画布舞台与按钮条，最小宽度 0 防止撑破父容器。 */
 .p3d-root{
   --p3d-line:var(--mp-line,#475261);
   --p3d-ink:var(--mp-ink,#f3efe3);
@@ -11,7 +13,9 @@
   display:flex;flex-direction:column;gap:7px;min-width:0;
   color:var(--p3d-ink);font:12px/1.5 system-ui,"Microsoft YaHei",sans-serif
 }
+/* 根容器内所有元素统一使用边框盒模型。 */
 .p3d-root *{box-sizing:border-box}
+/* 画布舞台：相对定位并水平居中，让底部提示条可以绝对定位叠在画布上。 */
 .p3d-stage{position:relative;display:flex;justify-content:center}
 /* ⚠️ width/height 必须带 !important：宿主把这一格里的每种 canvas 都写死成
    `#mpRoot .mp-look-preview canvas{width:72px;height:120px}`（那是给四视图留的），
@@ -21,15 +25,20 @@
   max-width:100%;border:1px solid var(--p3d-line);border-radius:4px;box-shadow:none;
   background:linear-gradient(#182029,#101820);image-rendering:pixelated;cursor:grab
 }
+/* 画布交互态：按住时鼠标变抓取手势，键盘聚焦时显示金色描边。 */
 .p3d-cv:active{cursor:grabbing}
 .p3d-cv:focus-visible{outline:2px solid var(--p3d-gold);outline-offset:2px}
+/* 画布底部居中的半透明圆角提示条（「按住拖动可 360° 观察」），不拦鼠标事件、文字不可选中。 */
 .p3d-hint{
   position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
   padding:2px 8px;border-radius:999px;background:rgba(8,12,16,.68);
   color:var(--p3d-muted);font-size:11px;white-space:nowrap;pointer-events:none;user-select:none
 }
+/* 按钮条：横向排列、允许换行，按钮间距 5px。 */
 .p3d-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+/* 弹性占位：把左侧视角按钮与右侧缩放/自转/复位按钮隔开。 */
 .p3d-gap{flex:1 1 auto}
+/* 视角按钮 .p3d-v 与工具按钮 .p3d-t 的公共样式：描边圆角深灰底，悬停变亮、聚焦金色描边、按下下沉 1px。 */
 .p3d-v,.p3d-t{
   border:1px solid var(--p3d-line);border-radius:4px;background:#2a303b;color:var(--p3d-ink);
   padding:5px 9px;font:inherit;cursor:pointer
@@ -38,9 +47,11 @@
 .p3d-v:hover{background:#354052;color:#fff}
 .p3d-t{min-width:28px}
 .p3d-t:hover{background:#354052}
+/* 「自转」开启态：金色底 + 深色加粗文字，与未开启时明显区分。 */
 .p3d-spin.on{border-color:var(--p3d-gold);background:var(--p3d-gold);color:var(--p3d-deep);font-weight:700}
 .p3d-v:focus-visible,.p3d-t:focus-visible{outline:2px solid var(--p3d-gold);outline-offset:2px}
 .p3d-v:active,.p3d-t:active{transform:translateY(1px)}
 /* 无交互模式（缩略图）：只剩画布，不留空白槽 */
 .p3d-static{gap:0}
+/* 用户系统偏好减少动效时，禁用画布与按钮的过渡效果。 */
 @media(prefers-reduced-motion:reduce){.p3d-cv,.p3d-v,.p3d-t{transition:none!important}}

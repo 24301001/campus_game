@@ -7,6 +7,7 @@ import re
 import time
 
 
+# 启动时把 data/ 下的多份 JSON 资料读进来，下面会把它们按来源和批次合并成一个总目录 CATALOG。
 CATALOG = json.loads((Path(__file__).parent / "data" / "canteens.json").read_text(encoding="utf-8"))
 SOURCED_WINDOWS = json.loads((Path(__file__).parent / "data" / "sourced_windows.json").read_text(encoding="utf-8"))
 PLAN_WINDOWS = json.loads((Path(__file__).parent / "data" / "plan_windows.json").read_text(encoding="utf-8"))
@@ -19,6 +20,7 @@ CATALOG["sources"].update(PLAN_WINDOWS["sources"])
 CATALOG["sources"].update(OCT10_UPDATES["sources"])
 
 
+# 按食堂 id 和楼层标签找到对应的食堂对象和楼层对象（找不到就返回 None）。
 def _floor(canteen_id, floor_label):
     canteen = next((item for item in CATALOG["canteens"] if item["id"] == canteen_id), None)
     if canteen is None:
@@ -218,6 +220,7 @@ for lead in CURATED_FOOD["entries"]:
                    "canteen": canteen, "zone": None, "floor": floor})
 
 
+# 把依据编号列表换成来源卡片。
 def sources_for(ids):
     seen = set()
     result = []
@@ -228,11 +231,13 @@ def sources_for(ids):
     return result
 
 
+# 去掉空格和常见标点并转小写，让语音输入多打的标点不影响匹配。
 def _search_text(text):
     """Ignore spacing and punctuation commonly inserted by voice input."""
     return re.sub(r"[\s，。！？、,!?：:·（）()]", "", text).lower()
 
 
+# 从一句话里认出食堂：用食堂名和别名去匹配，命中多个就取名字最长的那个。
 def find_canteen(text):
     text = _search_text(text)
     hits = []
@@ -244,6 +249,7 @@ def find_canteen(text):
     return hits[0][1] if hits else None
 
 
+# 从一句话里认出菜名：把所有收录的菜名拿去句子里找，可限定在某家食堂内。
 def matched_dishes(text, canteen=None):
     text = _search_text(text)
     result = []
@@ -253,6 +259,7 @@ def matched_dishes(text, canteen=None):
     return result
 
 
+# 从一句话里认出档口或分区：先找直接点名的窗口；再看话里的菜是不是只属于一个分区；退而求其次找分区名，或该层只有一个档口时按楼层词认它。
 def find_zone(text, canteen=None):
     text = _search_text(text)
     direct = []
@@ -281,10 +288,12 @@ def find_zone(text, canteen=None):
     return None
 
 
+# 把某家食堂所有菜拍平成一张列表返回。
 def all_dishes(canteen):
     return [entry for entry in DISHES if entry["canteen"]["id"] == canteen["id"]]
 
 
+# 把一道菜的价格写成诚实的文字：资料价 / 活动价 / 历史资料价 / 截图标价 / 图示标价都会注明口径，没价就写“当前价格待核”。
 def price_text(dish):
     value = dish.get("price")
     if value is None:
@@ -303,6 +312,7 @@ def price_text(dish):
     return "资料价 ¥%s（当前价待现场确认）" % value
 
 
+# 从一句评价里提取打分、排队分钟数和标签：好吃 5 分、一般 3 分、难吃 2 分，褒贬混合先不给分；识别“排了 20 分钟”（上限 240）；提取辣/清淡/分量/价格/排队/环境标签。
 def review_values(text):
     negative_words = ("难吃", "太咸", "太淡", "不新鲜", "失望", "不推荐")
     positive_words = ("好吃", "真香", "美味", "不错", "很棒", "推荐", "喜欢")
@@ -331,6 +341,7 @@ def review_values(text):
     return rating, queue, tags, mixed
 
 
+# 计算一个分区的口碑评分：每条评价按 90 天半衰期衰减（越旧越轻），导入的评价权重再乘 0.35，返回加权平均分、总条数、用户条数、导入条数和更新时间。
 def rating_for(connection, zone_id, tag=None):
     rows = connection.execute(
         "SELECT rating,source,created_at,tags_json FROM reviews WHERE stall_id=? AND rating IS NOT NULL",
@@ -361,6 +372,7 @@ def rating_for(connection, zone_id, tag=None):
             "updatedAt": datetime.fromtimestamp(latest, timezone.utc).isoformat() if latest else None}
 
 
+# 查一个分区最近 3 小时内最新的一条排队反馈；没有就返回空。
 def recent_queue(connection, zone_id):
     return connection.execute(
         "SELECT queue_minutes,created_at FROM reviews WHERE stall_id=? AND queue_minutes IS NOT NULL "
@@ -369,15 +381,18 @@ def recent_queue(connection, zone_id):
     ).fetchone()
 
 
+# 打包一条标准回复：正文、来源卡片、评分是否变化、阿姨表情、排行榜、推荐菜卡片。
 def _result(reply, evidence=(), changed=False, emotion="neutral", ranking=None, recommendations=None):
     return {"reply": reply, "evidence": sources_for(evidence), "ratingsChanged": changed,
             "emotion": emotion, "ranking": ranking or [], "recommendations": recommendations or []}
 
 
+# 拼出分区的全名，例如“学活 2F 四川味道”。
 def _zone_name(zone_id):
     return ZONE_CONTEXT[zone_id]["canteen"] + " " + ZONE_CONTEXT[zone_id]["floorLabel"] + " " + ZONES[zone_id]["name"]
 
 
+# 看句子里有没有点名楼层（一楼 / 1F / 一层…），并兼容“学三 → 学活 2F”的说法。
 def _requested_floor(text, canteen):
     text = _search_text(text)
     for label, words in (("1F", ("1F", "一楼", "一层", "1楼", "1层")),
@@ -390,6 +405,7 @@ def _requested_floor(text, canteen):
     return None
 
 
+# 确定这次要聚焦哪一层：优先看话里点名的楼层，否则用档口所在的楼层。
 def _focused_floor(text, canteen, zone_id=None):
     if not canteen:
         return None
@@ -399,6 +415,7 @@ def _focused_floor(text, canteen, zone_id=None):
     return next((floor for floor in canteen["floors"] if floor["label"] == label), None)
 
 
+# 判断这句话是不是在求推荐 / 问有什么吃的（排除“我推荐、评分、口碑、排队”这类评价句）。
 def _food_request(text):
     if any(word in text for word in ("我推荐", "不推荐", "评分", "评价", "口碑", "排队")):
         return False
@@ -409,6 +426,7 @@ def _food_request(text):
         word in text for word in ("有", "哪", "什么", "吃", "来碗"))
 
 
+# 判断这句话是不是在问菜单 / 有什么菜 / 有哪些档口窗口。
 def _menu_request(text):
     return any(word in text for word in (
         "菜单", "菜品", "有哪些菜", "有什么菜", "有啥菜", "卖什么", "卖啥",
@@ -416,6 +434,7 @@ def _menu_request(text):
     )) or bool(re.search(r"(?:这|那|一|二|三|1|2|3)?(?:楼|层).{0,4}有什么[？?]?$", text))
 
 
+# 回答“这层有什么 / 有哪些窗口”：列出已收录的档口名单或最多 12 道菜，并提醒只是部分资料菜单、以现场为准。
 def _catalog_answer(text, canteen, zone_id):
     if not canteen:
         return _result("目前收录学活、明湖、学四、留园、东区、学苑和益民。想看哪个食堂的菜单？", ["R"])
@@ -451,6 +470,7 @@ def _catalog_answer(text, canteen, zone_id):
     return _result(place + "目前没有可核实的菜品明细。你可以换个楼层或问具体菜名。", emotion="thinking")
 
 
+# 挑选可展示的推荐菜线索：按食堂 / 楼层 / 菜名或面食关键词 / 指定窗口筛选，按来源日期排序，每层最多 2 条、总数最多 4 条，只返回有来源的线索。
 def _recommendations(text, canteen, zone_id):
     floor_label = _requested_floor(text, canteen)
     if zone_id and not floor_label:
@@ -491,6 +511,7 @@ def _recommendations(text, canteen, zone_id):
     return chosen
 
 
+# 阿姨大脑的总调度：依次判断打招呼、校园其他事务、蛋糕特例、写评价、回忆评价、排队、价格、有没有卖、菜单、营业时间、位置、求推荐、口碑排行、食堂概况等意图，有依据才答，没依据就明说不知道。
 def answer(text, user_id, connection, context_zone_id=None):
     simple = _search_text(text)
     if re.fullmatch(r"(?:阿姨)?(?:你好|您好|嗨|哈喽|hello|hi|在吗|早上好|中午好|下午好|晚上好|早|你在吗)(?:阿姨)?", simple):

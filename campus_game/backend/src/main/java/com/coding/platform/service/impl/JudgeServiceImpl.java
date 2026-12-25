@@ -17,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -51,6 +53,14 @@ public class JudgeServiceImpl implements JudgeService {
 
     @Value("${judge.time-limit}")
     private Integer timeLimit;
+
+    @Value("${judge.compile-time-limit:15000}")
+    private Integer compileTimeLimit;
+
+    @Value("${judge.sandbox-helper:/usr/local/bin/judge_docker}")
+    private String sandboxHelper;
+
+    private final Semaphore judgeSlots = new Semaphore(2, true);
 
     private static final String JAVA_HOME = System.getenv("JAVA_HOME");
     private static final String JAVAC_PATH = JAVA_HOME + "/bin/javac";
@@ -94,10 +104,13 @@ public class JudgeServiceImpl implements JudgeService {
         LANGS.put("JAVA", new LangSpec(
                 "JAVA", "Java", "Main.java",
                 Arrays.asList(JAVAC_PATH,
+                        "-J-Xmx256m", "-J-XX:MaxMetaspaceSize=64m", "-J-XX:CompressedClassSpaceSize=32m",
                         "-J-Dfile.encoding=UTF-8", "-J-Dsun.stdout.encoding=UTF-8", "-J-Dsun.stderr.encoding=UTF-8",
                         "-encoding", "UTF-8", "Main.java"),
                 JAVA_PATH, null,
-                Arrays.asList("-Dfile.encoding=UTF-8", "-XX:+UseSerialGC", "-cp", ".", "Main"),
+                Arrays.asList("-Xms16m", "-Xmx128m", "-Xss512k", "-XX:+UseSerialGC",
+                        "-XX:MaxMetaspaceSize=64m", "-XX:CompressedClassSpaceSize=32m", "-XX:-UsePerfData",
+                        "-Dfile.encoding=UTF-8", "-cp", ".", "Main"),
                 Arrays.asList(JAVAC_PATH, "-version"), "javac",
                 "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n"
                         + "        Scanner sc = new Scanner(System.in);\n\n"
@@ -352,8 +365,14 @@ public class JudgeServiceImpl implements JudgeService {
                     .build();
         }
 
-        CompileResultVO result = compileAndRun(compileDTO.getCode(), spec,
-                problem.getSampleInput(), problem.getSampleOutput());
+        CompileResultVO result;
+        judgeSlots.acquireUninterruptibly();
+        try {
+            result = compileAndRun(compileDTO.getCode(), spec,
+                    problem.getSampleInput(), problem.getSampleOutput());
+        } finally {
+            judgeSlots.release();
+        }
 
         if (userId != null) {
             SubmitRecord record = new SubmitRecord();
@@ -377,6 +396,25 @@ public class JudgeServiceImpl implements JudgeService {
         return result;
     }
 
+    /** Linux 判题统一走 setuid 沙箱 helper：独立低权限用户 + rlimit + Landlock 文件隔离 + seccomp 禁网 + 墙钟超时杀进程组。 */
+    private List<String> wrapSandbox(File workDir, List<String> command, int timeMs, int memMb, int fsizeMb) {
+        List<String> wrapped = new ArrayList<>();
+        wrapped.add(sandboxHelper);
+        wrapped.add("--workdir");
+        wrapped.add(workDir.getAbsolutePath());
+        wrapped.add("--time-ms");
+        wrapped.add(String.valueOf(timeMs));
+        wrapped.add("--mem-mb");
+        wrapped.add(String.valueOf(memMb));
+        wrapped.add("--fsize-mb");
+        wrapped.add(String.valueOf(fsizeMb));
+        wrapped.add("--nproc");
+        wrapped.add("128");
+        wrapped.add("--");
+        wrapped.addAll(command);
+        return wrapped;
+    }
+
     private CompileResultVO compileAndRun(String code, LangSpec spec, String sampleInput, String expectedOutput) {
         File root = new File(workDir);
         if (!root.exists() && !root.mkdirs()) {
@@ -393,6 +431,13 @@ public class JudgeServiceImpl implements JudgeService {
                     .status("ERROR")
                     .message("判题工作目录创建失败：" + dir.getAbsolutePath())
                     .build();
+        }
+        try {
+            Files.setPosixFilePermissions(dir.toPath(), PosixFilePermissions.fromString("rwxrwxrwx"));
+        } catch (Exception ignored) {
+            dir.setReadable(true, false);
+            dir.setWritable(true, false);
+            dir.setExecutable(true, false);
         }
 
         File sourceFile = new File(dir, spec.sourceName);
@@ -422,25 +467,42 @@ public class JudgeServiceImpl implements JudgeService {
     }
 
     private CompileResultVO compile(File workDir, LangSpec spec) {
-        ProcessBuilder processBuilder = new ProcessBuilder(spec.compileCmd);
+        String os = System.getProperty("os.name").toLowerCase();
+        boolean linux = !os.contains("windows");
+        int cLimit = compileTimeLimit == null ? 15000 : compileTimeLimit;
+        List<String> compileCmd = spec.compileCmd;
+        if (linux) {
+            int mem = "JAVA".equals(spec.key) ? 512 : 384;
+            compileCmd = wrapSandbox(workDir, spec.compileCmd, cLimit, mem, 64);
+        }
+        ProcessBuilder processBuilder = new ProcessBuilder(compileCmd);
         processBuilder.directory(workDir);
+        if (linux) {
+            processBuilder.environment().clear();
+        }
+        processBuilder.redirectErrorStream(true);
 
         try {
             Process process = processBuilder.start();
-
-            StringBuilder errorOutput = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    errorOutput.append(line).append("\n");
-                }
+            Future<String> outputFuture = executorService.submit(() -> readStream(process.getInputStream()));
+            boolean finished = process.waitFor(cLimit + 3000L, TimeUnit.MILLISECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return CompileResultVO.builder()
+                        .status("COMPILE_ERROR")
+                        .message("编译超时（限制 " + cLimit + " ms）")
+                        .build();
             }
-
-            int exitCode = process.waitFor();
-
+            String output = outputFuture.get(3, TimeUnit.SECONDS);
+            int exitCode = process.exitValue();
+            if (exitCode == 124) {
+                return CompileResultVO.builder()
+                        .status("COMPILE_ERROR")
+                        .message("编译超时（限制 " + cLimit + " ms）")
+                        .build();
+            }
             if (exitCode != 0) {
-                String detail = errorOutput.toString().trim();
+                String detail = output == null ? "" : output.trim();
                 if (detail.isEmpty()) {
                     // 工具链没装好时编译器往往一声不吭，只回一个非 0 退出码，
                     // 光显示「编译失败: 」等于没说 —— 补一句人话。
@@ -521,13 +583,17 @@ public class JudgeServiceImpl implements JudgeService {
             );
             processBuilder.directory(workDir);
         } else {
+            List<String> inner = new ArrayList<>();
+            inner.add(exe);
+            inner.addAll(runArgs);
             List<String> cmd = new ArrayList<>();
             cmd.add("/usr/bin/time");
             cmd.add("-v");
-            cmd.add(exe);
-            cmd.addAll(runArgs);
+            cmd.addAll(wrapSandbox(workDir, inner, timeLimit,
+                    "JAVA".equals(spec.key) ? 512 : 384, 16));
             processBuilder = new ProcessBuilder(cmd);
             processBuilder.directory(workDir);
+            processBuilder.environment().clear();
         }
 
         long startTime = System.currentTimeMillis();
@@ -547,7 +613,7 @@ public class JudgeServiceImpl implements JudgeService {
             Future<String> outputFuture = executorService.submit(() -> readStream(process.getInputStream()));
             Future<String> errorFuture = executorService.submit(() -> readStream(process.getErrorStream()));
 
-            boolean completed = process.waitFor(timeLimit, TimeUnit.MILLISECONDS);
+            boolean completed = process.waitFor(timeLimit + 2500L, TimeUnit.MILLISECONDS);
 
             int memoryUsed = 0;
             String stdOutput = "";
@@ -608,6 +674,16 @@ public class JudgeServiceImpl implements JudgeService {
             int timeUsed = (int) (endTime - startTime);
 
             int exitCode = process.exitValue();
+
+            if (exitCode == 124) {
+                return CompileResultVO.builder()
+                        .status("TIME_LIMIT_EXCEEDED")
+                        .message("运行超时（限制 " + timeLimit + " ms）")
+                        .timeUsed(timeLimit)
+                        .memoryUsed(memoryUsed)
+                        .expectedOutput(expectedOutput)
+                        .build();
+            }
 
             if (exitCode != 0) {
                 String detail = stdError == null ? "" : stdError.trim();
@@ -670,29 +746,30 @@ public class JudgeServiceImpl implements JudgeService {
         return output.trim().replaceAll("\\r\\n", "\n").replaceAll("\\r", "\n");
     }
 
-    /** 清掉这次判题留下的所有产物（源文件、可执行文件、临时输出、Python 缓存） */
+    /** 清掉这次判题留下的所有产物（源文件、可执行文件、临时输出、用户代码产生的任意文件） */
     private void cleanup(File workDir, LangSpec spec) {
-        List<String> names = new ArrayList<>(Arrays.asList(
-                spec.sourceName, "main.exe", "main", "a.out", "stdout.txt", "stderr.txt"));
-        if ("JAVA".equals(spec.key)) {
-            names.add("Main.class");
+        deleteTree(workDir);
+    }
+
+    private void deleteTree(File file) {
+        if (file == null) {
+            return;
         }
-        for (String name : names) {
-            File file = new File(workDir, name);
-            if (file.exists()) {
-                file.delete();
+        try {
+            if (Files.isSymbolicLink(file.toPath())) {
+                Files.deleteIfExists(file.toPath());
+                return;
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteTree(child);
             }
         }
-        File cache = new File(workDir, "__pycache__");
-        if (cache.isDirectory()) {
-            File[] files = cache.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    file.delete();
-                }
-            }
-            cache.delete();
-        }
+        file.delete();
     }
 
     private void updateProblemCount(Long problemId, String status) {

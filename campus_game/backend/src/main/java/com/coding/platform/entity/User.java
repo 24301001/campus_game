@@ -35,6 +35,8 @@ public class User implements Serializable {
 
     private Integer status;
 
+    private Integer tokenVersion;
+
     private Integer totalProblems;
 
     private Integer acceptedProblems;

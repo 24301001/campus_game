@@ -1,14 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+<!-- 页面头部：中文编码与移动端视口 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>像素校园 · 管理后台</title>
-<link rel="stylesheet" href="mp/admin.css?v=20261106-npc1">
+<!-- 浏览器标签页标题 -->
+<title>代码拾遗</title>
+<!-- 引入管理后台专用样式表 -->
+<link rel="stylesheet" href="mp/admin.css?v=20261113-ipsearch">
 </head>
 <body>
 
 <!-- 没登录 / 不是管理员：只留这块 -->
+<!-- 登录闸门 #adGate：未通过管理员校验时显示，提示先回大厅登录，可点“我已登录，重试”；通过后改显示下面的 #adApp -->
 <div id="adGate" class="ad-panel" style="max-width:460px;margin:80px auto" hidden>
   <div class="ad-panel-h"><h2>管理后台</h2></div>
   <p style="color:var(--muted);margin:0 0 12px">
@@ -21,7 +25,9 @@
   <div class="ad-err" id="adGateErr" style="margin-top:8px"></div>
 </div>
 
+<!-- 后台主体（登录校验通过后才显示） -->
 <div id="adApp" hidden>
+  <!-- 顶部栏：品牌名、管理员昵称、刷新 / 回大厅 / 退出登录 -->
   <header class="ad-top">
     <div class="ad-brand">像素校园 · 管理后台</div>
     <div class="ad-who">
@@ -32,7 +38,9 @@
     </div>
   </header>
 
+  <!-- 主内容区：顶部页签 + 四个页签面板 -->
   <main>
+    <!-- 页签栏：用户与日活、网络安全、审核和举报中心、NPC 对话（带待处理数角标） -->
     <nav class="ad-tabs" id="adTabs">
       <button class="ad-tab on" data-pane="paneMain">用户与日活</button>
       <button class="ad-tab" data-pane="paneSec">网络安全</button>
@@ -40,9 +48,12 @@
       <button class="ad-tab" data-pane="paneNpc">NPC 对话</button>
     </nav>
 
+    <!-- 页签一：用户与日活 -->
     <div id="paneMain">
+    <!-- 概览四张小卡：注册用户 / 今日活跃 / 当前在线 / 已封禁 -->
     <section class="ad-cards" id="adCards"></section>
 
+    <!-- 最近 N 天日活面板：柱状图 + 折线图、图例、悬浮提示和数字表 -->
     <section class="ad-panel">
       <div class="ad-panel-h">
         <h2>最近 7 天日活</h2>
@@ -63,12 +74,14 @@
         <canvas id="adChart"></canvas>
         <div class="ad-tip" id="adTip" hidden></div>
       </div>
+      <!-- 图看不清时可展开的数字表 -->
       <details class="ad-table">
         <summary>看数字（图看不清时用这张表）</summary>
         <table id="adNum"></table>
       </details>
     </section>
 
+    <!-- 各小应用日活面板：每个小应用一张卡片 -->
     <section class="ad-panel">
       <div class="ad-panel-h">
         <h2>各小应用日活</h2>
@@ -77,6 +90,7 @@
       <div class="ad-apps" id="adApps"></div>
     </section>
 
+    <!-- 用户管理面板：搜索框 + 用户表格（由 admin.js 渲染） -->
     <section class="ad-panel">
       <div class="ad-panel-h">
         <h2>用户管理</h2>
@@ -90,10 +104,13 @@
     </div><!-- /paneMain -->
 
     <!-- ==================== 页签二：网络安全 ==================== -->
+    <!-- 页签二：网络安全（接口数据由服务端算好，这里只负责展示） -->
     <div id="paneSec" hidden>
 
+      <!-- 概览四张卡：今日请求 / 来访 IP / 封禁中的 IP / 被拒请求 -->
       <section class="ad-cards" id="secCards"></section>
 
+      <!-- 每小时请求量面板：柱状图、自动刷新勾选、刷新按钮和数字表 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>每小时请求量</h2>
@@ -110,12 +127,14 @@
         </details>
       </section>
 
+      <!-- 服务器当前开放的端口列表（只读） -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>服务器现在开放的端口</h2>
           <span class="ad-note">只读，改不了</span>
         </div>
         <div class="ad-ports" id="secPorts"></div>
+        <!-- 说明：为什么不提供端口开关，以及用“维护模式”代替 -->
         <p class="ad-hint">
           为什么这里不给开关：这些端口是这台机器上别的程序开的（远程登录、网站外壳、数据库），
           要关得用管理员权限改系统配置。更麻烦的是，关掉远程登录端口 22，这台服务器就再也连不上了，只能去云控制台重装。
@@ -123,6 +142,7 @@
         </p>
       </section>
 
+      <!-- 两个开关：维护模式、自动封禁（含每分钟阈值输入） -->
       <section class="ad-panel">
         <div class="ad-panel-h"><h2>两个开关</h2><span class="ad-note">改完立刻生效，重启也不会丢</span></div>
         <div class="ad-switch">
@@ -147,6 +167,7 @@
         </div>
       </section>
 
+      <!-- “谁在发请求”面板：最近 24 小时按请求数排序的 IP 表 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>谁在发请求</h2>
@@ -155,6 +176,7 @@
         <div class="ad-users" id="secIps"></div>
       </section>
 
+      <!-- “封禁名单”面板：被挡的 IP 列表和“封一个 IP”按钮 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>封禁名单</h2>
@@ -164,6 +186,21 @@
         <div class="ad-users" id="secBans"></div>
       </section>
 
+      <!-- “查一个 IP”面板：同时查询自家封禁名单和 WAF -->
+      <section class="ad-panel">
+        <div class="ad-panel-h">
+          <h2>查一个 IP</h2>
+          <span class="ad-note">自家封禁名单和 WAF 一起查，封了的可以就地解封</span>
+        </div>
+        <div class="ad-ipsearch">
+          <input class="ad-field" id="secSearchIp" placeholder="例如 120.244.109.239" autocomplete="off" spellcheck="false">
+          <button class="ad-btn" id="secSearchBtn">查询</button>
+          <span class="ad-note" id="secSearchNote"></span>
+        </div>
+        <div id="secSearchResult"></div>
+      </section>
+
+      <!-- “WAF 自动拦截”面板：CrowdSec 拦截记录 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>WAF 自动拦截 <span class="ad-note" id="wafState"></span></h2>
@@ -173,6 +210,7 @@
         <div class="ad-users" id="secWaf"></div>
       </section>
 
+      <!-- “扫站探测”面板：尝试访问敏感路径的 IP -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>扫站探测</h2>
@@ -181,6 +219,7 @@
         <div class="ad-users" id="secScans"></div>
       </section>
 
+      <!-- “登录失败”面板：密码输错的记录 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>登录失败</h2>
@@ -192,15 +231,26 @@
     </div><!-- /paneSec -->
 
     <!-- ==================== 页签三：审核和举报中心 ==================== -->
+    <!-- 页签三：审核和举报中心（先发布、后审核） -->
     <div id="paneMod" hidden>
 
+      <!-- 概览四张卡：待审核内容 / 待处理举报 / 已处理审核 / 已处理举报 -->
       <section class="ad-cards" id="modCards"></section>
 
+      <!-- “待审核内容”面板：类型筛选、自动刷新和待审列表 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>待审核内容</h2>
           <span class="ad-note">先发布、后审核：下面这些内容此刻已经显示在游戏里，看不过去就清理</span>
           <div class="ad-right">
+            <select class="ad-field" id="modKind" title="按内容类型筛选">
+              <option value="">全部类型</option>
+              <option value="announce">留言板</option>
+              <option value="bld_comment">楼宇留言</option>
+              <option value="bld_photo">楼宇照片</option>
+              <option value="forum_post">论坛帖子</option>
+              <option value="forum_comment">论坛评论</option>
+            </select>
             <label class="ad-check"><input type="checkbox" id="modAuto" checked> 每 30 秒自动刷新</label>
             <button class="ad-btn small" id="modRefresh">刷新</button>
           </div>
@@ -208,28 +258,33 @@
         <div class="ad-users" id="modPending"></div>
       </section>
 
+      <!-- “玩家举报”面板：玩家提交的举报及内容快照 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>玩家举报</h2>
-          <span class="ad-note">玩家在私聊里点「举报」提交的，带理由和被举报内容快照</span>
+          <span class="ad-note">玩家在私聊或论坛点「举报」提交的，带理由和被举报内容快照</span>
         </div>
         <div class="ad-users" id="modReports"></div>
       </section>
 
+      <!-- “已处理记录”面板：最近 100 条处理结果 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>已处理记录</h2>
-          <span class="ad-note">最近 100 条，通过 / 清理 / 已受理 / 已驳回</span>
+          <span class="ad-note">最近 100 条，通过 / 清理 / 已受理 / 已驳回；论坛内容已通过的还能再清理</span>
         </div>
         <div class="ad-users" id="modHistory"></div>
       </section>
 
     </div><!-- /paneMod -->
 
+    <!-- 页签四：NPC 对话（额度、提问记录、停用名单） -->
     <div id="paneNpc" hidden>
 
+      <!-- NPC 概览四张卡：今天提问 / 提问人数 / 被拦下 / 当前被停用 -->
       <section class="ad-cards" id="npcCards"></section>
 
+      <!-- “每天能问几次”面板：默认额度保存 + 各账号额度表 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>每天能问几次</h2>
@@ -245,6 +300,7 @@
         </div>
       </section>
 
+      <!-- “今天问了什么”面板：按角色/关键字/日期筛选的提问流水 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>今天问了什么</h2>
@@ -261,6 +317,7 @@
         </div>
       </section>
 
+      <!-- “被停用的人”面板：被关闭 NPC 提问功能的账号 -->
       <section class="ad-panel">
         <div class="ad-panel-h">
           <h2>被停用的人</h2>
@@ -275,6 +332,7 @@
 </div>
 
 <!-- 用户详情抽屉 -->
+<!-- 右侧用户详情抽屉：点击用户表任意一行后滑出 -->
 <div class="ad-mask" id="adMask" hidden></div>
 <aside class="ad-detail" id="adDetail" hidden>
   <div class="ad-detail-h">
@@ -285,6 +343,7 @@
 </aside>
 
 <!-- 封 IP 弹窗 -->
+<!-- 封 IP 弹窗：填 IP、选择永久或封到某时间、原因 -->
 <div class="ad-modal" id="secBanModal" hidden>
   <div class="ad-modal-box">
     <h3>封禁 IP</h3>
@@ -302,6 +361,7 @@
 </div>
 
 <!-- 封号弹窗 -->
+<!-- 封号弹窗：永久封号或限制登录到某时间 -->
 <div class="ad-modal" id="adBan" hidden>
   <div class="ad-modal-box">
     <h3 id="adBanTitle">封禁账号</h3>
@@ -318,6 +378,7 @@
 </div>
 
 <!-- 禁言弹窗 -->
+<!-- 禁言弹窗：1 小时 / 1 天 / 7 天 / 永久 -->
 <div class="ad-modal" id="adMute" hidden>
   <div class="ad-modal-box">
     <h3 id="adMuteTitle">禁言账号</h3>
@@ -335,6 +396,20 @@
   </div>
 </div>
 
+<!-- 论坛原文查看 -->
+<!-- 论坛原文查看弹窗：查看帖子或评论上下文，并可直接置顶 -->
+<div class="ad-modal" id="modView" hidden>
+  <div class="ad-modal-box ad-view-box">
+    <h3 id="modViewTitle">查看原文</h3>
+    <div class="ad-view-body" id="modViewBody"></div>
+    <div class="ad-actions">
+      <button class="ad-btn" id="modViewPin" hidden>置顶</button>
+      <button class="ad-btn" id="modViewClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 停用 NPC 提问弹窗：1 小时 / 1 天 / 7 天 / 永久 -->
 <div id="npcBanMask" class="ad-mask" hidden>
   <div class="ad-modal">
     <div class="ad-modal-box">
@@ -354,7 +429,9 @@
   </div>
 </div>
 
+<!-- 引入外观渲染库 look.js -->
 <script src="mp/look.js?v=20261104-sec2"></script>
-<script src="mp/admin.js?v=20261106-npc1"></script>
+<!-- 引入管理后台脚本 admin.js -->
+<script src="mp/admin.js?v=20261113-ipsearch"></script>
 </body>
 </html>

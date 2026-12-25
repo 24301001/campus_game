@@ -115,7 +115,7 @@ import {
   follow, getMode, onSpeak, openedChat, setMode, start, stop, reset,
   enterProblem, leaveProblem, enterBrowse, leaveBrowse
 } from '@/utils/agentWatcher'
-import { parseAction, findProblem } from '@/utils/agentActions'
+import { parseAction, findProblem, rememberProblemPath, consumeRememberedProblem } from '@/utils/agentActions'
 
 const route = useRoute()
 const router = useRouter()
@@ -490,6 +490,7 @@ async function snapAndAssign() {
       say('……题库这会儿没翻开，先饶你一回。', 'warn', true, 5000)
       return
     }
+    rememberProblemPath(found.path, userStore.user?.id)
     setTimeout(() => { router.push(found.path) }, 900)
   } catch (e) {
     /* 题库拉不动就算了，气已经生过了 */
@@ -647,7 +648,7 @@ async function send(text) {
   push('user', content)
 
   // 先看这句是不是在支使他干活（切页面 / 找题 / 代写 / 顺带出题单），是的话他直接动手，不用问大模型
-  const action = parseAction(content, { isAdmin: isAdmin.value })
+  const action = parseAction(content, { isAdmin: isAdmin.value, hasProblem: !!currentProblemId.value })
   if (action) {
     // 「今天做了啥」：就在这儿用真实数据报一遍，不跳页
     if (action.id === 'today-report') {
@@ -686,6 +687,7 @@ async function send(text) {
       // 他要是指定了语言（「用 Python 写」），一起带过去
       const langQuery = action.language ? `&lang=${action.language}` : ''
       const target = `/problem/${problemId}?agentSolve=${Date.now()}${langQuery}`
+      rememberProblemPath(target, userStore.user?.id)
       if (currentProblemId.value === problemId) {
         router.replace(target)     // 就在这题：只换 query，题目页那个 watch 会接住
       } else {
@@ -698,6 +700,7 @@ async function send(text) {
       const found = await findProblem(action)
       push('assistant', found.reply, 'hint')
       if (found.path) {
+        rememberProblemPath(found.path, userStore.user?.id)
         setTimeout(() => router.push(found.path), 420)
       }
       return
@@ -708,6 +711,7 @@ async function send(text) {
       ? `/agent?problemId=${currentProblemId.value}&ask=judge`
       : action.path
     if (target) {
+      rememberProblemPath(target, userStore.user?.id)
       // 让台词先露个脸，再切页面
       setTimeout(() => router.push(target), 420)
     }
@@ -716,16 +720,23 @@ async function send(text) {
 
   sending.value = true
   try {
+    const pendingFocus = consumeRememberedProblem(userStore.user?.id)
     const res = await chatWithAgent({
       sessionId: sessionId.value,
       content,
-      problemId: currentProblemId.value
+      problemId: currentProblemId.value,
+      focusProblemId: currentProblemId.value ? null : pendingFocus
     })
     sessionId.value = res.data.sessionId
     push('assistant', res.data.reply)
-    // 他用对话改了个人资料 → 刷新缓存的用户信息，右上角昵称立刻跟上
-    if (res.data.payload && res.data.payload.type === 'profile') {
-      userStore.fetchUserInfo().catch(() => {})
+    // 他用对话改了资料 / 收藏 / 发讨论 → 让当前页面立刻跟着变
+    if (res.data.payload) {
+      const payload = res.data.payload
+      if (payload.type === 'profile') {
+        userStore.fetchUserInfo().catch(() => {})
+      } else if (payload.type === 'collect' || payload.type === 'discussion') {
+        window.dispatchEvent(new CustomEvent('agent-action', { detail: payload }))
+      }
     }
   } catch (e) {
     push('assistant', '我这边出了点问题，检查一下后端服务或者 `agent.llm.api-key`。')

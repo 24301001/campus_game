@@ -1,13 +1,15 @@
 <template>
   <div class="agent-page">
+    <div v-if="mobileMenuOpen" class="mobile-side-backdrop" @click="mobileMenuOpen = false"></div>
     <!-- 侧栏：会话 + 快捷动作 -->
-    <aside class="agent-side">
+    <aside class="agent-side" :class="{ 'mobile-open': mobileMenuOpen }">
       <div class="side-brand">
         <div class="avatar-lg">算</div>
         <div class="brand-text">
           <strong>算法哥</strong>
           <span class="brand-sub">竞赛刷题 · 在线判题 · 学情教练</span>
         </div>
+        <button class="mobile-side-close" type="button" @click="mobileMenuOpen = false" aria-label="关闭功能菜单">×</button>
       </div>
 
       <div class="llm-state" :class="{ off: !llmReady }">
@@ -15,28 +17,29 @@
         {{ llmReady ? `已接入大模型（${llmModel}）` : '大模型未接入，只能给原始数据' }}
       </div>
 
-      <el-button class="new-chat" type="primary" @click="startNewSession">
+      <el-button class="new-chat" type="primary" @click="startNewSession(); mobileMenuOpen = false">
         <el-icon><Plus /></el-icon>&nbsp;新的对话
       </el-button>
 
       <div class="side-block">
         <div class="block-title">快捷动作</div>
         <div class="quick-list">
-          <button class="quick" @click="send('每日一题')">
+          <button class="quick" @click="runMobileQuick('每日一题')">
             <el-icon><Calendar /></el-icon> 每日一题
           </button>
-          <button class="quick" @click="send('给我做一次学情分析，指出我的短板和处方')">
+          <button class="quick" @click="runMobileQuick('给我做一次学情分析，指出我的短板和处方')">
             <el-icon><DataAnalysis /></el-icon> 学情诊断
           </button>
-          <button class="quick" @click="send('给我排一份刷题计划，每天 3 题，练 7 天')">
+          <button class="quick" @click="runMobileQuick('给我排一份刷题计划，每天 3 题，练 7 天')">
             <el-icon><List /></el-icon> 刷题题单
           </button>
-          <button class="quick" @click="send('我现在的排名怎么样')">
+          <button class="quick" @click="runMobileQuick('我现在的排名怎么样')">
             <el-icon><Trophy /></el-icon> 排名播报
           </button>
-          <button class="quick" @click="send('我刚才那次提交为什么没过')">
+          <button class="quick" @click="runMobileQuick('我刚才那次提交为什么没过')">
             <el-icon><WarningFilled /></el-icon> 判题讲解
           </button>
+          <button class="quick" @click="mobileMenuOpen = false; $router.push('/problems')">题库</button>
         </div>
       </div>
 
@@ -57,7 +60,7 @@
           :key="item.id"
           class="session-item"
           :class="{ active: item.id === currentSessionId }"
-          @click="selectSession(item.id)"
+          @click="selectSession(item.id); mobileMenuOpen = false"
         >
           <span class="session-title">{{ item.title }}</span>
           <el-icon class="session-del" @click.stop="removeSession(item.id)"><Delete /></el-icon>
@@ -69,19 +72,32 @@
     <main class="agent-main">
       <header class="chat-head">
         <div class="head-left">
+          <button class="mobile-menu-button" type="button" :aria-expanded="mobileMenuOpen" @click="mobileMenuOpen = true">☰ 功能</button>
           <span class="head-title">和算法哥聊</span>
           <el-tag v-if="currentProblem" size="small" effect="dark" class="problem-chip" closable @close="clearProblem">
             #{{ currentProblem.id }} {{ currentProblem.title }}
           </el-tag>
         </div>
         <div class="head-right">
-          <el-button size="small" :disabled="!currentProblem" @click="openOj">
-            <el-icon><Monitor /></el-icon>&nbsp;在聊天里写代码
+          <el-button v-if="currentProblem || !narrowViewport" class="head-oj" size="small" :disabled="!currentProblem" @click="openOj">
+            <el-icon><Monitor /></el-icon><span class="head-long">&nbsp;在聊天里写代码</span><span class="head-short">写代码</span>
           </el-button>
-          <el-button size="small" text @click="$router.push('/problems')">题库</el-button>
-          <el-button size="small" text @click="returnToCampus">返回地图</el-button>
+          <el-button class="head-library" size="small" text @click="$router.push('/problems')">题库</el-button>
+          <el-button class="head-back" size="small" text @click="returnToCampus"><span class="head-long">返回地图</span><span class="head-short">地图</span></el-button>
         </div>
       </header>
+
+      <!-- 进门的「小纸条」：上次聊到哪儿、要不要接着聊。有历史才出现；点按钮或开始打字就收起。 -->
+      <div v-if="recap" class="recap-card">
+        <div class="recap-copy">
+          <span class="recap-kicker">算法哥记得你</span>
+          <p class="recap-text">{{ recap.text }}</p>
+        </div>
+        <div class="recap-actions">
+          <button class="recap-primary" type="button" @click="resumeRecap">接着上次聊</button>
+          <button class="recap-secondary" type="button" @click="startNewFromRecap">换个话题</button>
+        </div>
+      </div>
 
       <div ref="scrollRef" class="chat-body" @click="onBodyClick">
         <div v-if="!messages.length" class="welcome">
@@ -307,7 +323,7 @@
     </main>
 
     <!-- OJ 编辑器：在聊天界面之内打开，不另起站点 -->
-    <el-drawer v-model="ojOpen" title="OJ 编辑器（在算法哥这里写、这里判）" size="60%" direction="rtl">
+    <el-drawer v-model="ojOpen" title="OJ 编辑器（在算法哥这里写、这里判）" :size="narrowViewport ? '100%' : '60%'" direction="rtl">
       <div class="oj">
         <div class="oj-bar">
           <el-select
@@ -316,7 +332,7 @@
             remote
             :remote-method="searchProblems"
             placeholder="选一道题"
-            style="width: 320px"
+            class="oj-problem-select"
             @change="onOjProblemChange"
           >
             <el-option
@@ -370,7 +386,7 @@ import {
 import { handleMarkdownClick, renderMarkdown } from '@/utils/markdown'
 import { setupPixelTheme } from '@/utils/monacoTheme'
 import { returnToCampus } from '@/utils/returnToCampus'
-import { parseAction, findProblem } from '@/utils/agentActions'
+import { parseAction, findProblem, rememberOpenedProblem, rememberProblemPath, consumeRememberedProblem } from '@/utils/agentActions'
 
 const route = useRoute()
 const router = useRouter()
@@ -379,6 +395,7 @@ const isAdmin = computed(() => userStore.user?.role === 'ADMIN')
 
 const sessions = ref([])
 const currentSessionId = ref(null)
+const recap = ref(null)
 const messages = ref([])
 const input = ref('')
 const sending = ref(false)
@@ -386,6 +403,10 @@ const scrollRef = ref(null)
 const currentProblem = ref(null)
 const llmReady = ref(false)
 const llmModel = ref('')
+const mobileMenuOpen = ref(false)
+const narrowViewport = ref(window.innerWidth <= 720)
+const syncViewport = () => { narrowViewport.value = window.innerWidth <= 720 }
+const runMobileQuick = (text) => { mobileMenuOpen.value = false; send(text) }
 
 const ojOpen = ref(false)
 const ojProblemId = ref(null)
@@ -437,7 +458,10 @@ const statusText = (status) => ({
 }[status] || status)
 
 /** 卡片/回话里的一行 → 直接跳进题目页去做（不是就地弹编辑器，是正经跳转） */
-const gotoProblem = (item) => router.push(`/problem/${item.id}`)
+const gotoProblem = (item) => {
+  rememberOpenedProblem(item.id, userStore.user?.id)
+  router.push(`/problem/${item.id}`)
+}
 
 const onBodyClick = (event) => {
   if (handleMarkdownClick(event)) {
@@ -450,6 +474,7 @@ const onBodyClick = (event) => {
     const href = link.getAttribute('href') || ''
     if (href.startsWith('/')) {
       event.preventDefault()
+      rememberProblemPath(href, userStore.user?.id)
       router.push(href)
     }
   }
@@ -505,10 +530,55 @@ const forgetMemory = async () => {
   }
 }
 
-/** 算法哥用对话改了资料（性别/位置/加入时间/昵称/简介）→ 刷新缓存的用户信息 */
-const syncProfileIfChanged = (payload) => {
-  if (payload && payload.type === 'profile') {
+/* 进门的「小纸条」（2026-11-06）：上次聊的是哪道题、要不要接着聊。
+   有历史才出现；点两个按钮之一、或开始打字，就收起来 —— 它只是开场，不挡聊天。 */
+const recapWhen = (value) => {
+  if (!value) return ''
+  const d = new Date(value)
+  if (isNaN(d)) return ''
+  const now = new Date()
+  const sameDay = (a, b) => a.toDateString() === b.toDateString()
+  if (sameDay(d, now)) return '今天'
+  if (sameDay(d, new Date(now.getTime() - 86400000))) return '昨天'
+  return `${d.getMonth() + 1}月${d.getDate()}日`
+}
+
+const buildRecap = (last, memoryText) => {
+  if (!last && !memoryText) return null
+  const parts = []
+  if (last) {
+    parts.push(`上次（${recapWhen(last.updateTime || last.createTime)}）你聊的是「${last.title || '一段没起名的对话'}」`)
+  }
+  if (memoryText) {
+    const short = memoryText.length > 48 ? `${memoryText.slice(0, 48)}…` : memoryText
+    parts.push(`他记得：${short}`)
+  }
+  return { text: `${parts.join('，')}。要接着上次聊，还是换个话题？` }
+}
+
+const resumeRecap = async () => {
+  recap.value = null
+  const first = sessions.value[0]
+  if (first && first.id !== currentSessionId.value) {
+    currentSessionId.value = first.id
+    await loadMessages(first.id)
+  }
+}
+
+const startNewFromRecap = () => {
+  recap.value = null
+  startNewSession()
+}
+
+/** 算法哥动了手（改资料 / 收藏 / 发讨论）→ 让当前页面立刻跟着变，不用手动刷新 */
+const syncAgentAction = (payload) => {
+  if (!payload) return
+  if (payload.type === 'profile') {
     userStore.fetchUserInfo().catch(() => {})
+    return
+  }
+  if (payload.type === 'collect' || payload.type === 'discussion') {
+    window.dispatchEvent(new CustomEvent('agent-action', { detail: payload }))
   }
 }
 
@@ -524,6 +594,7 @@ const loadMessages = async (sessionId) => {
 }
 
 const startNewSession = () => {
+  recap.value = null
   currentSessionId.value = null
   messages.value = []
   input.value = ''
@@ -533,6 +604,7 @@ const selectSession = async (sessionId) => {
   if (sessionId === currentSessionId.value) {
     return
   }
+  recap.value = null
   currentSessionId.value = sessionId
   await loadMessages(sessionId)
 }
@@ -560,13 +632,14 @@ const send = async (text, options = {}) => {
   if (!content || sending.value) {
     return
   }
+  recap.value = null
   messages.value.push({ id: `local-${Date.now()}`, role: 'user', content })
   input.value = ''
 
   // 先看这句是不是在支使他干活（切页面 / 顺带出题单）。
   // skipAction 是给「从外面带 ask 参数跳进来」用的，否则会自己跳自己、绕成死循环。
   if (!options.skipAction) {
-    const action = parseAction(content, { isAdmin: isAdmin.value })
+    const action = parseAction(content, { isAdmin: isAdmin.value, hasProblem: !!currentProblem.value })
     if (action) {
       // 「今天做了啥」：不跳页，用真实数据直接报一遍
       if (action.id === 'today-report') {
@@ -617,6 +690,7 @@ const send = async (text, options = {}) => {
         })
         await scrollToBottom()
         const langQuery = action.language ? `&lang=${action.language}` : ''
+        rememberOpenedProblem(problemId, userStore.user?.id)
         setTimeout(() => router.push(`/problem/${problemId}?agentSolve=${Date.now()}${langQuery}`), 420)
         return
       }
@@ -626,6 +700,7 @@ const send = async (text, options = {}) => {
         messages.value.push({ id: `act-${Date.now()}`, role: 'assistant', content: found.reply })
         await scrollToBottom()
         if (found.path) {
+          rememberProblemPath(found.path, userStore.user?.id)
           setTimeout(() => router.push(found.path), 420)
         }
         return
@@ -640,6 +715,7 @@ const send = async (text, options = {}) => {
         messages.value.push({ id: `act-${Date.now()}`, role: 'assistant', content: action.reply })
         await scrollToBottom()
         if (action.path) {
+          rememberProblemPath(action.path, userStore.user?.id)
           setTimeout(() => router.push(action.path), 420)
         }
         return
@@ -651,10 +727,12 @@ const send = async (text, options = {}) => {
   await scrollToBottom()
 
   try {
+    const pendingFocus = consumeRememberedProblem(userStore.user?.id)
     const res = await chatWithAgent({
       sessionId: currentSessionId.value,
       content,
       problemId: currentProblem.value ? currentProblem.value.id : null,
+      focusProblemId: currentProblem.value ? null : pendingFocus,
       level: options.level ?? null
     })
     const data = res.data
@@ -666,7 +744,7 @@ const send = async (text, options = {}) => {
       intent: data.intent,
       payload: data.payload
     })
-    syncProfileIfChanged(data.payload)
+    syncAgentAction(data.payload)
     loadSessions()
   } catch (e) {
     messages.value.push({
@@ -822,6 +900,7 @@ async function runAsk(kind, customText) {
 }
 
 onMounted(async () => {
+  window.addEventListener('resize', syncViewport)
   await loadStatus()
   await loadSessions()
   await loadProblemOptions()
@@ -842,6 +921,7 @@ onMounted(async () => {
     currentSessionId.value = sessions.value[0].id
     await loadMessages(currentSessionId.value)
   }
+  recap.value = buildRecap(sessions.value[0] || null, memory.value)
 
   // 从地图的悬浮对话 / 题目页跳过来，带着 ask 参数，直接把话说出去
   if (route.query.ask) {
@@ -855,6 +935,7 @@ watch(() => route.query.ask, (kind) => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', syncViewport)
   if (editor) {
     editor.dispose()
     editor = null
@@ -863,6 +944,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.mobile-menu-button,.mobile-side-close,.mobile-side-backdrop,.head-short{display:none}
 .agent-page {
   display: flex;
   height: 100vh;
@@ -1760,6 +1842,8 @@ onUnmounted(() => {
   margin-bottom: 10px;
 }
 
+.oj-problem-select{width:320px;max-width:100%}
+
 .oj-editor {
   height: 420px;
   border: 1px solid #24313f;
@@ -1836,4 +1920,127 @@ onUnmounted(() => {
     transform: translateY(-3px);
   }
 }
+
+/* ---------- 进门的「小纸条」（2026-11-06） ----------
+   上次聊的是哪道题、要不要接着聊。有历史才出现；点按钮或开始打字就收起。
+   配色跟本页的 GitHub 深色面板一致，左边一道蓝边当"便签"记号。 */
+.recap-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 12px 20px 0;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #58a6ff;
+  border-radius: 10px;
+  background: rgba(88, 166, 255, 0.06);
+}
+
+.recap-copy {
+  min-width: 0;
+}
+
+.recap-kicker {
+  display: block;
+  margin-bottom: 2px;
+  color: #58a6ff;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.recap-text {
+  margin: 0;
+  color: #8b949e;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.recap-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.recap-actions button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.recap-primary {
+  border: 0;
+  background: #1f6feb;
+  color: #fff;
+}
+
+.recap-primary:hover {
+  background: #388bfd;
+}
+
+.recap-secondary {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #c9d1d9;
+}
+
+.recap-secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (max-width: 720px) {
+  .agent-page{width:100%;height:100dvh;overflow:hidden}
+  .mobile-side-backdrop{position:fixed;inset:0;z-index:30;display:block;background:rgba(0,0,0,.62)}
+  .agent-side{position:fixed;inset:0 auto 0 0;z-index:31;width:min(320px,88vw);height:100dvh;padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));transform:translateX(-105%);transition:transform .2s ease;box-shadow:12px 0 28px #0007}
+  .agent-side.mobile-open{transform:translateX(0)}
+  .side-brand{min-width:0}
+  .brand-text{min-width:0}
+  .brand-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mobile-side-close{display:block;margin-left:auto;width:44px;height:44px;flex:none;border:1px solid #344356;border-radius:8px;background:#172330;color:#e6edf3;font-size:24px}
+  .quick,.new-chat,.session-item{min-height:44px}
+  .agent-main{width:100%;height:100%;min-height:0}
+  .chat-head{height:56px;flex:0 0 56px;padding:0 10px;gap:6px}
+  .head-left{min-width:0;flex:1;gap:7px}
+  .head-title{white-space:nowrap;font-size:14px}
+  .problem-chip,.head-library{display:none}
+  .head-right{flex:none;gap:4px}
+  .head-right :deep(.el-button + .el-button){margin-left:0}
+  .head-right :deep(.el-button){min-height:44px;padding:8px 9px;font-size:12px}
+  .head-long{display:none}
+  .head-short{display:inline}
+  .mobile-menu-button{display:inline-flex;align-items:center;justify-content:center;min-width:64px;min-height:44px;padding:0 8px;border:1px solid #344356;border-radius:8px;background:#172330;color:#e6edf3;font:600 12px/1 system-ui,sans-serif;white-space:nowrap}
+  .chat-body{min-width:0;padding:12px 10px 8px;gap:12px;overscroll-behavior:contain}
+  .welcome{margin:18px auto;max-width:100%;padding:0 6px}
+  .welcome p{font-size:13px}
+  .welcome-actions{justify-content:flex-start}
+  .suggest{min-height:40px;text-align:left}
+  .msg{max-width:100%;gap:6px}
+  .msg-avatar{width:28px;height:28px;flex-basis:28px}
+  .msg-bubble{padding:9px 10px}
+  .msg-content :deep(.md-table){display:block;max-width:100%;overflow-x:auto}
+  .card-line,.plan-head,.card-actions{flex-wrap:wrap}
+  .card-actions :deep(.el-button + .el-button){margin-left:0}
+  .stats-card{gap:10px}
+  .stat{flex:1 1 calc(50% - 10px)}
+  .composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  .composer-row{gap:8px;min-width:0}
+  .composer-input{min-width:0;font-size:16px}
+  .send-btn{min-width:64px;min-height:44px}
+  .oj-bar{flex-wrap:wrap}
+  .oj-problem-select{width:100%}
+  .oj-editor{height:min(48dvh,420px)}
+  .result-pair{flex-direction:column}
+  .recap-card {
+    flex-direction: column;
+    align-items: stretch;
+    margin:8px 10px 0;
+  }
+
+  .recap-actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){.agent-side{transition:none}}
 </style>

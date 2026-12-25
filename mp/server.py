@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from websockets.asyncio.server import serve
 
+# ===== 依赖导入：密码校验 / 限流存储 / NPC 护栏 / 注册验证码 =====
 # 密码强度 / 泄露库校验放在单独文件里，方便本地直接跑单元自测。
 # 直接 `python mp/server.py` 时它和本文件同目录；`python -m mp.server` 时走包路径。
 try:
@@ -53,6 +54,7 @@ try:
 except ImportError:  # pragma: no cover - 取决于启动方式
     from mp import captcha as captcha_mod
 
+# ===== 基础配置：数据目录、数据库路径与各服务监听端口 =====
 ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("MP_DB", ROOT / "mp" / "lobby.sqlite3"))
 HOST = os.environ.get("MP_HOST", "0.0.0.0")
@@ -63,12 +65,14 @@ XBG_PORT = int(os.environ.get("XBG_PORT", "8010"))
 LD_PORT = int(os.environ.get("LD_PORT", "8000"))
 AGENT_PORT = int(os.environ.get("AGENT_PORT", "8081"))
 AGENT_WEB_PORT = int(os.environ.get("AGENT_WEB_PORT", "3001"))
+# ===== 玩家形象（look）默认值、可改颜色与选项白名单 =====
 DEFAULT_LOOK = {"special": "", "skin": "#e0ae87", "faceShape": "round", "hairStyle": "short", "hairColor": "#3c291f", "eye": "round", "eyeColor": "#238d9a", "mouth": "soft", "cloth": "#f1f0ea", "clothAlt": "#293944", "clothPattern": "stripe", "pants": "#3d5274", "acc": "none", "accColor": "#b67a56", "packColor": "#b4552f"}
 LOOK_COLORS = ("skin", "hairColor", "eyeColor", "cloth", "clothAlt", "pants", "accColor", "packColor")
 # special：特殊成品皮肤（2026-11-25）。选了它就不再吃发型/颜色这些配方，只画成品精灵。
-LOOK_CHOICES = {"special": ("", "pony", "pony-pp", "pony-aj", "pony-fs", "pony-ra", "pony-rd", "conan", "conan2", "ran", "ai", "shin", "masao", "nene", "bo", "kazama", "peppa", "kazama2", "shin2", "aiai", "nk"), "faceShape": ("square", "round"), "hairStyle": ("short", "mid", "long", "ponytail", "bun", "twintails"), "eye": ("round", "narrow", "dot"), "mouth": ("soft", "smile"), "acc": ("none", "glasses", "cap", "scarf"), "clothPattern": ("solid", "stripe")}
+LOOK_CHOICES = {"special": ("", "pony", "pony-pp", "pony-aj", "pony-fs", "pony-ra", "pony-rd", "conan", "conan2", "ran", "ai", "shin", "masao", "nene", "bo", "kazama", "peppa", "kazama2", "shin2", "aiai", "nk"), "faceShape": ("square", "round"), "hairStyle": ("short", "mid", "long", "ponytail", "bun", "twintails"), "eye": ("round", "narrow", "dot"), "mouth": ("soft", "smile"), "acc": ("none", "glasses", "cap", "scarf", "santa"), "clothPattern": ("solid", "stripe")}
 DEFAULT_VISIBILITY = {"bio": True, "college": True, "grade": True, "tags": True}
 
+# ===== 实时天气（Open-Meteo）常量、缓存与后台拉取 =====
 # --- 真实天气：北京市海淀区 ------------------------------------------------
 # 数据源 Open-Meteo，免费、不用注册。逐小时给到 48 小时，实况是 15 分钟粒度，
 # 所以「每小时换一次天气」完全够用，真想更细也能做到 15 分钟。
@@ -79,6 +83,66 @@ WEATHER_TTL = int(os.environ.get("MP_WX_TTL", "1800"))   # 半小时拉一次
 _weather_lock = threading.Lock()
 _weather_state = {"at": 0.0, "now": None, "hours": [], "error": ""}
 
+# ===== 雪地脚印：内存缓存与生成参数 =====
+# Recent tracks are kept in memory so a player entering the map sees the same snow.
+# They are visual state, not account history; restarting the lobby clears them.
+SNOW_TRACK_MS = 90_000
+snow_tracks = []
+snow_track_seq = 0
+
+
+# 现在是否正在下雪：天气缓存里的实况是雪，且数据还在 3 个刷新周期内。
+def snowing_now() -> bool:
+    with _weather_lock:
+        now = _weather_state.get("now") or {}
+        at = _weather_state.get("at", 0)
+    return bool(now.get("kind") == "snow" and time.time() - at < WEATHER_TTL * 3)
+
+
+# 取最近 90 秒内的雪地脚印（最多 1200 条）；不在下雪就清空缓存。
+def recent_snow_tracks() -> list:
+    if not snowing_now():
+        snow_tracks.clear()
+        return []
+    cutoff = int(time.time() * 1000) - SNOW_TRACK_MS
+    snow_tracks[:] = [step for step in snow_tracks if step["born"] >= cutoff]
+    return snow_tracks[-1200:]
+
+
+# 玩家移动时留下雪地脚印：按位移距离和方向生成 1~4 个脚印点，供同场景玩家同步看到。
+def snow_steps_for_move(s, x, y):
+    global snow_track_seq
+    last = s.get("snow_last")
+    if not snowing_now() or s["scene"] not in ("out", "story") or not last:
+        s["snow_last"] = (x, y)
+        return []
+    dx, dy = x - last[0], y - last[1]
+    distance = math.hypot(dx, dy)
+    if distance < 11:
+        return []
+    s["snow_last"] = (x, y)
+    if distance > 140:
+        return []
+    count = min(4, max(1, int(distance / 11)))
+    direction = "left" if abs(dx) >= abs(dy) and dx < 0 else (
+        "right" if abs(dx) >= abs(dy) else "up" if dy < 0 else "down")
+    special = str((s.get("look") or {}).get("special") or "")[:24]
+    born = int(time.time() * 1000)
+    steps = []
+    for i in range(1, count + 1):
+        s["snow_side"] = -s.get("snow_side", 1)
+        side = s["snow_side"]
+        snow_track_seq += 1
+        steps.append({"id": snow_track_seq,
+                      "x": round(last[0] + dx * i / count + (side * 2.4 if direction in ("up", "down") else 0), 1),
+                      "y": round(last[1] + dy * i / count + (side * 2.4 if direction in ("left", "right") else 0), 1),
+                      "dir": direction, "born": born, "special": special, "side": side})
+    snow_tracks.extend(steps)
+    if len(snow_tracks) > 1200:
+        del snow_tracks[:-1200]
+    return steps
+
+# ===== WMO 天气代码 → 页面天气类型映射 =====
 # WMO 天气代码 -> 页面里那八种天气。分不清的一律往「像」的那边靠：
 # 毛毛雨按雨算，冰粒按雪算，阵雨里的强对流按雷雨算。
 WMO_KIND = {
@@ -94,6 +158,7 @@ WMO_KIND = {
 }
 
 
+# 把 WMO 天气代码粗分成页面用的八种天气（晴/多云/阴/雾/雨/雪/雷暴），认不出当晴。
 def wmo_to_kind(code) -> str:
     try:
         return WMO_KIND.get(int(code), "clear")
@@ -101,6 +166,7 @@ def wmo_to_kind(code) -> str:
         return "clear"
 
 
+# 调 Open-Meteo 接口拉海淀区实况 + 逐小时预报 + 日出日落，整理成前端要的结构（阻塞请求）。
 def _weather_pull() -> dict:
     url = (
         "https://api.open-meteo.com/v1/forecast"
@@ -162,6 +228,7 @@ def _weather_pull() -> dict:
     }
 
 
+# 后台线程：每隔 WEATHER_TTL 秒拉一次天气更新缓存；失败只记错误、保留上一份数据。
 def _weather_worker() -> None:
     """后台拉天气。拉失败就沿用上一份，只把错误记下来，绝不拖累主服务。"""
     while True:
@@ -176,6 +243,7 @@ def _weather_worker() -> None:
         time.sleep(WEATHER_TTL)
 
 
+# 给 /api/mp/weather 的返回：天气缓存数据 + 数据年龄（age）与是否过期（stale）。
 def weather_payload() -> dict:
     with _weather_lock:
         st = dict(_weather_state)
@@ -185,6 +253,7 @@ def weather_payload() -> dict:
     return st
 
 
+# 生成昵称比较键：NFKC 归一化 + casefold + 去首尾空白，全角/大小写视为同一个名字。
 def nickname_key(name: str) -> str:
     """昵称的比较键：全角半角、大小写、首尾空白都不算数。
 
@@ -193,6 +262,7 @@ def nickname_key(name: str) -> str:
     再 casefold（比 lower 更彻底，ß、希腊字母这些也能折）。
     """
     return unicodedata.normalize("NFKC", str(name or "")).casefold().strip()
+# ===== 校园静态配置：学院列表、场景集合、NPC 端口与代理前缀 =====
 # 北京交通大学官网“机构设置 → 直属学院”现列的 23 个学院。
 # 主页只提供下拉选择；旧名称仍可显示为待重新选择的历史值。
 CAMPUS_COLLEGES = (
@@ -213,6 +283,7 @@ PROXY_PREFIXES = (("/xbg", XBG_PORT), ("/ld", LD_PORT), ("/cmr", CMR_PORT),
                   ("/favicon.ico", AGENT_WEB_PORT))
 NPC_HEALTH_PATHS = {"/xbg/api/health", "/ld/api/health", "/cmr/api/health", "/api/agent/status"}
 
+# ===== 数据库：SQLite 连接与建表迁移 =====
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 db = sqlite3.connect(DB_PATH, check_same_thread=False, isolation_level=None)
 db.row_factory = sqlite3.Row
@@ -351,6 +422,13 @@ with lock:
     CREATE INDEX IF NOT EXISTS idx_mp_forum_comment_post ON mp_forum_comment(post_id, id);
     CREATE TABLE IF NOT EXISTS mp_forum_like(post_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
         created_at REAL NOT NULL, PRIMARY KEY(post_id, user_id));
+    /* ---------------- 森林冰火人八关全通榜（2026-12-04） ----------------
+       只收「1-8 关一次跑完」的总用时，单人/双人分榜；user_id 是纪录拥有者。
+       客户端上报的用时没法验真，这里只做范围校验 + 限频，榜单语义是游玩排行。 */
+    CREATE TABLE IF NOT EXISTS mp_fbwg_clear(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL,
+        mode TEXT NOT NULL, total REAL NOT NULL, deaths INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_mp_fbwg_clear_rank ON mp_fbwg_clear(mode, total, id);
     """)
     if "pinned" not in {column["name"] for column in db.execute("PRAGMA table_info(mp_forum_post)")}:
         db.execute("ALTER TABLE mp_forum_post ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
@@ -381,30 +459,36 @@ with lock:
         # 历史数据里要是已经有同键账号，索引建不上；注册时还会再逐条比对，不会漏。
         print("[db] 昵称规范化键有重复，唯一索引未建立")
 
+# ===== 全局运行时状态（在线会话 / NPC 授权 / 事件循环） =====
 active: dict[int, dict] = {}
 grants: dict[str, set[str]] = {}
 event_loop: asyncio.AbstractEventLoop | None = None
 
 
+# 把 Unix 时间戳转成 UTC 的 ISO8601 字符串（前端显示时间统一走它）。
 def now_iso(value: float | None = None) -> str:
     return datetime.fromtimestamp(value or time.time(), timezone.utc).isoformat()
 
 
+# 线程安全地执行查询并取第一行（没有结果返回 None）。
 def row(sql: str, args: tuple = ()):
     with lock:
         return db.execute(sql, args).fetchone()
 
 
+# 线程安全地执行查询并取全部行。
 def rows(sql: str, args: tuple = ()):
     with lock:
         return db.execute(sql, args).fetchall()
 
 
+# 线程安全地执行写操作（INSERT/UPDATE/DELETE），返回游标。
 def execute(sql: str, args: tuple = ()):
     with lock:
         return db.execute(sql, args)
 
 
+# 校验并规范化玩家形象：颜色须为 #rrggbb，各选项须在白名单内，缺省补默认值。
 def valid_look(value):
     if not isinstance(value, dict):
         raise ValueError("形象数据无效")
@@ -422,6 +506,7 @@ def valid_look(value):
     return result
 
 
+# 按登录令牌找用户：令牌先做 SHA-256 再查 mp_token，只认未过期的会话。
 def token_user(token: str):
     if not token:
         return None
@@ -429,6 +514,7 @@ def token_user(token: str):
     return row("SELECT u.id,u.nickname,u.banned_until FROM mp_token t JOIN mp_user u ON u.id=t.user_id WHERE t.token_hash=? AND t.expires_at>?", (digest, time.time()))
 
 
+# 读取玩家完整资料（昵称、形象、简介、学院、年级、标签、可见性、是否管理员）。
 def player_of(user_id: int):
     p = row("SELECT p.*,u.nickname,u.is_admin FROM mp_player p JOIN mp_user u ON u.id=p.user_id WHERE p.user_id=?", (user_id,))
     if not p:
@@ -436,6 +522,52 @@ def player_of(user_id: int):
     return {"id": user_id, "nickname": p["nickname"], "look": json.loads(p["look_json"]), "bio": p["bio"], "college": p["college"], "grade": p["grade"], "tags": json.loads(p["tags"]), "visibility": json.loads(p["visibility_json"]), "admin": bool(p["is_admin"])}
 
 
+# 生成森林冰火人八关全通榜：单人和双人分榜，每人只取最好成绩，按总用时升序取前 10。
+def fbwg_rank(uid: int):
+    """八关全通榜：单人/双人分榜，每人取最好一次，按总用时升序；行里带账号 id。"""
+    out = {"solo": [], "coop": []}
+    for mode in ("solo", "coop"):
+        items = rows("SELECT c.user_id,c.total,c.deaths,c.created_at,u.nickname "
+                     "FROM mp_fbwg_clear c JOIN mp_user u ON u.id=c.user_id "
+                     "WHERE c.mode=? ORDER BY c.total ASC, c.id ASC LIMIT 400", (mode,))
+        seen, picked = set(), []
+        for item in items:
+            if item["user_id"] in seen:
+                continue
+            seen.add(item["user_id"])
+            picked.append({"id": item["user_id"], "nickname": item["nickname"],
+                           "t": item["total"], "deaths": item["deaths"], "at": item["created_at"]})
+            if len(picked) >= 10:
+                break
+        out[mode] = picked
+    return out
+
+
+# 列出同场景中已打开冰火人游戏的在线玩家（附是否正在联机），用于匹配弹窗。
+def fbwg_players(scene: str, exclude: int = 0):
+    """同场景、已打开冰火人、未在联机中的玩家名单（联机匹配弹窗用）。"""
+    out = []
+    for p in active.values():
+        if not p or p["id"] == exclude or not p["hello"]:
+            continue
+        if p["scene"] != scene or not authorized(p):
+            continue
+        st = p.get("fbwg") or {}
+        if not st.get("on"):
+            continue
+        out.append({"id": p["id"], "nickname": p["nickname"], "busy": 1 if st.get("busy") else 0})
+    out.sort(key=lambda x: x["id"])
+    return out
+
+
+# 冰火人匹配名单变化时，把最新名单推给同场景所有在线连接。
+async def fbwg_push_players(scene: str):
+    """名单有变化时推给同场景的所有连接；客户端只在匹配弹窗里用。"""
+    await broadcast({"type": "fbwg.players", "list": fbwg_players(scene)},
+                    [p for p in active.values() if p["hello"] and p["scene"] == scene])
+
+
+# 清洗并校验注册昵称：2~16 字，只允许文字/数字/组合附标/下划线/短横线，拒绝 emoji 与零宽字符。
 def clean_nickname(name: str) -> str:
     """昵称白名单：只允许文字、数字、组合附标，以及下划线/短横线。
 
@@ -452,6 +584,7 @@ def clean_nickname(name: str) -> str:
     return value
 
 
+# 注册页昵称实时检测：返回昵称是否合法、是否已被占用（按规范化键判重）。
 def nickname_status(name: str) -> dict:
     """注册页边打字边问：这个名字还能不能用。按规范化键比对，大小写/全角都算同一个。"""
     try:
@@ -463,6 +596,7 @@ def nickname_status(name: str) -> dict:
             "error": "" if not taken else "这个昵称已经被使用了（大小写、全角半角算同一个）"}
 
 
+# 生成对外展示的个人资料：查看者不是本人时按可见性隐藏签名/学院/年级/标签，并附在线状态。
 def public_profile(user_id: int, viewer_id: int | None = None):
     p = player_of(user_id)
     if not p:
@@ -479,11 +613,13 @@ def public_profile(user_id: int, viewer_id: int | None = None):
     return p
 
 
+# 把 mp_message 行转成前端私聊消息格式（含发送者昵称与形象、ISO 时间）。
 def message_dict(m):
     sender = player_of(m["from_user"])
     return {"msgId": m["id"], "sessionId": m["session_id"], "from": m["from_user"], "to": m["to_user"], "fromNickname": sender["nickname"], "look": sender["look"], "content": m["content"], "at": now_iso(m["created_at"]), "clientMsgId": m["client_msg_id"]}
 
 
+# 取最近 N 条留言板公告（默认 50、最多 200），按时间正序返回并带作者形象与在线状态。
 def announcements(limit=50):
     cap = min(max(int(limit), 1), 200)
     items = rows(
@@ -504,6 +640,7 @@ def announcements(limit=50):
 
 
 # ---------------- 校园论坛（2026-11-08） ----------------
+# 判断某用户当前是否在线（HTTP 线程与 WS 线程并发改 active 冲突时按离线处理）。
 def forum_online(user_id: int) -> bool:
     try:
         return user_id in active
@@ -512,6 +649,7 @@ def forum_online(user_id: int) -> bool:
         return False
 
 
+# 把论坛帖子行组装成列表项：作者、摘要、点赞数、评论数、当前用户是否已赞、置顶、在线状态。
 def forum_post_dict(p, viewer_id: int, full: bool = False) -> dict:
     author = player_of(p["user_id"])
     likes = row("SELECT COUNT(*) AS n FROM mp_forum_like WHERE post_id=?", (p["id"],))["n"]
@@ -533,6 +671,7 @@ def forum_post_dict(p, viewer_id: int, full: bool = False) -> dict:
     return item
 
 
+# 分页取论坛帖子列表：第一页按置顶优先，翻页只用 id 倒序，避免置顶帖每页重复出现。
 def forum_posts(limit: int = 30, before: int = 0, viewer_id: int = 0) -> list:
     if before:
         items = rows("SELECT * FROM mp_forum_post WHERE id<? ORDER BY id DESC LIMIT ?", (before, limit))
@@ -542,6 +681,7 @@ def forum_posts(limit: int = 30, before: int = 0, viewer_id: int = 0) -> list:
     return [forum_post_dict(p, viewer_id) for p in items]
 
 
+# 给后台审核列表补充论坛上下文：帖子返回标题/摘要/计数，评论返回所属帖子信息，已删则标失效。
 def forum_review_meta(kind: str, ref_id: int) -> dict:
     """审核列表要的论坛上下文：帖子看计数，评论看所属帖子；内容被删就标失效。"""
     if kind == "forum_post":
@@ -566,6 +706,7 @@ def forum_review_meta(kind: str, ref_id: int) -> dict:
     return {}
 
 
+# 取单个帖子详情及最多 200 条评论（置顶评论在前），帖子不存在时抛错。
 def forum_detail(post_id: int, viewer_id: int) -> dict:
     p = row("SELECT * FROM mp_forum_post WHERE id=?", (post_id,))
     if not p:
@@ -582,6 +723,7 @@ def forum_detail(post_id: int, viewer_id: int) -> dict:
     return item
 
 
+# 论坛发言前检查是否被禁言：被禁言返回提示文案，否则返回空串。
 def forum_muted(user_id: int) -> str:
     """禁言对论坛也生效：返回非空串就是不能发，直接把它显示给用户。"""
     mute = row("SELECT muted_until FROM mp_user WHERE id=?", (user_id,))
@@ -590,6 +732,7 @@ def forum_muted(user_id: int) -> str:
     return ""
 
 
+# 论坛发帖频率限制：60 秒内只能发 1 篇、每天最多 10 篇，超限返回提示文案。
 def forum_post_rate(user_id: int) -> str:
     latest = row("SELECT created_at FROM mp_forum_post WHERE user_id=? ORDER BY id DESC LIMIT 1", (user_id,))
     count = row("SELECT COUNT(*) AS n FROM mp_forum_post WHERE user_id=? AND created_at>?", (user_id, time.time() - 86400))["n"]
@@ -598,6 +741,7 @@ def forum_post_rate(user_id: int) -> str:
     return ""
 
 
+# 论坛评论频率限制：5 秒内只能发 1 条、每天最多 100 条，超限返回提示文案。
 def forum_comment_rate(user_id: int) -> str:
     latest = row("SELECT created_at FROM mp_forum_comment WHERE user_id=? ORDER BY id DESC LIMIT 1", (user_id,))
     count = row("SELECT COUNT(*) AS n FROM mp_forum_comment WHERE user_id=? AND created_at>?", (user_id, time.time() - 86400))["n"]
@@ -606,6 +750,7 @@ def forum_comment_rate(user_id: int) -> str:
     return ""
 
 
+# 为某用户在某个 NPC 服务生成/读取专属密钥，派生出内部账号名与 HMAC 密码，供免密登录 NPC 服务。
 def npc_credentials(user_id: int, kind: str):
     with lock:
         seed = db.execute("SELECT secret FROM mp_npc_secret WHERE user_id=?", (user_id,)).fetchone()
@@ -616,6 +761,7 @@ def npc_credentials(user_id: int, kind: str):
     return f"mp{user_id}_{seed['secret'].hex()[:4]}", password
 
 
+# 向本机某个 NPC 服务发一次 HTTP POST 请求（登录/注册），返回状态码、JSON 与 Set-Cookie。
 def npc_request(kind: str, operation: str, payload: dict):
     conn = http.client.HTTPConnection("127.0.0.1", NPC_PORTS[kind], timeout=8)
     try:
@@ -637,6 +783,7 @@ def npc_request(kind: str, operation: str, payload: dict):
         conn.close()
 
 
+# 获取大厅用户对某个 NPC 服务的会话：优先用大厅昵称登录/注册，失败回退内部名，返回会话数据与 Cookie。
 def npc_ticket(user, kind: str):
     name, password = npc_credentials(user["id"], kind)
     field = {"xbg": "nick", "ld": "nickname", "cmr": "username", "agent": "username"}[kind]
@@ -683,6 +830,7 @@ def npc_ticket(user, kind: str):
     return ({"kind": kind, "token": data.get("token"), "user": data.get("user") or data.get("data")}, cookie)
 
 
+# ===== 管理后台：常量、口令与时间口径 =====
 # ---------------------------------------------------------------------------
 # 管理后台：账号 admin（见 seed_admin）登录后不再进游戏，改去 /admin.html。
 #   后台要的四件事都在这几行里：谁登录过（mp_login_log 带 IP）、玩了多久
@@ -698,6 +846,7 @@ ADMIN_NICK = "admin"
 ADMIN_PASS = os.environ.get("MP_ADMIN_PASS", "").strip()
 APP_KEYS = {"algogo": "算法哥", "xbg": "学霸姐", "cmr": "食堂阿姨", "duo1": "躲猫猫", "ld": "保安老丁"}
 
+# ===== 管理员登录提醒邮件（SMTP）配置 =====
 # ---------------------------------------------------------------------------
 # 管理员登录提醒邮件（2026-11-05）
 #   管理员账号一登录就发一封信，写清楚是谁、从哪个 IP、什么时候。
@@ -713,12 +862,14 @@ SMTP_PASS = os.environ.get("MP_SMTP_PASS", "")
 SITE_NAME = os.environ.get("MP_SITE_NAME", "像素校园")
 
 
+# 给管理员邮箱发提醒邮件（465 走 SSL，其他端口走 STARTTLS），后台线程发送，没配 SMTP 口令就只打日志。
 def send_admin_mail(subject: str, body: str):
     """给管理员邮箱发一封信。放后台线程，调用方不等它。没配口令就只打日志。"""
     if not SMTP_PASS:
         print(f"[alert] 没有配置 MP_SMTP_PASS，跳过：{subject}")
         return
 
+    # 后台线程里组装邮件并通过 SMTP 发送，异常只打日志、不影响调用方。
     def worker():
         try:
             msg = EmailMessage()
@@ -742,6 +893,7 @@ def send_admin_mail(subject: str, body: str):
     threading.Thread(target=worker, daemon=True).start()
 
 
+# 管理员登录时发提醒邮件：写明北京时间、登录 IP、归属地和浏览器 UA。
 def alert_admin_login(ip: str, user_agent: str = "", at: float | None = None):
     """管理员登录后发提醒邮件。"""
     when = at or time.time()
@@ -761,6 +913,7 @@ def alert_admin_login(ip: str, user_agent: str = "", at: float | None = None):
         f"并到后台「网络安全」里把这个 IP 封掉。\n")
 
 
+# ===== 审核/举报提醒邮件：合并发送配置与状态 =====
 # ---------------------------------------------------------------------------
 # 审核提醒邮件（2026-11-06）
 #   有人发了内容进待审队列、或者有人提交举报，就给管理员发一封信。
@@ -777,6 +930,7 @@ _notify_timer = None
 _notify_next_at = 0.0
 
 
+# 把一条待审/举报提醒加入待发队列并启动延迟计时器；已有计时器在跑就不再新建。
 def notify_moderation(line: str):
     """记一笔"要提醒管理员"的事，攒一会儿一起发。"""
     global _notify_timer
@@ -791,6 +945,7 @@ def notify_moderation(line: str):
         t.start()
 
 
+# 计时器到点：把攒下的提醒合并成一封邮件发给管理员，并记录下一封的最早发送时间。
 def _flush_moderation():
     global _notify_timer, _notify_next_at
     with _notify_lock:
@@ -810,16 +965,19 @@ def _flush_moderation():
         "这些内容已经先发布出去了，看着不合适就点「清理」，人会当场看到它消失。\n")
 
 
+# 把时间戳换算成“北京时间的第几天”（整数），全站按天统计/切日都用它。
 def day_key(ts: float) -> int:
     return int((ts + TZ_SHIFT) // 86400)
 
 
+# 把 day_key() 得到的日序号格式化成 YYYY-MM-DD（北京时间日期）。
 def day_text(key: int) -> str:
     # day_key() 的产物是"北京时间的第几天"，直接按 UTC 打印就是北京日历上的日期。
     # ⚠️ 不要再减 TZ_SHIFT —— 减了会整体退回前一天（2026-11-04 显示成 11-03）。
     return datetime.fromtimestamp(key * 86400, timezone.utc).strftime("%Y-%m-%d")
 
 
+# ===== NPC 对话：额度与流水保留常量 =====
 # ---------------- NPC 对话：额度、停用、流水（2026-11-06） ----------------
 # 口径只有一处：这里算，管理后台只负责画。
 NPC_KINDS = {"xbg": "学霸姐", "cmr": "食堂阿姨", "ld": "保安老丁", "agent": "算法哥"}
@@ -827,6 +985,7 @@ NPC_DAILY_DEFAULT = 200        # 每人每角色每天提问上限的默认值�
 NPC_LOG_KEEP_DAYS = 90         # 提问流水保留天数
 NPC_LOG_MAX_ROWS = 200000      # 再加一道硬上限，防止一天刷爆
 
+# ===== 个人主页近期动态：类型与保留常量 =====
 # ---------------- 个人主页：近期动态（2026-11-06） ----------------
 ACTIVITY_KINDS = {"cat": ("🐱", "喂了猫"), "run": ("🏃", "乐跑")}
 NPC_ICONS = {"xbg": "🎓", "cmr": "🍚", "ld": "🛡️", "agent": "💻"}
@@ -834,16 +993,19 @@ ACTIVITY_KEEP_DAYS = 30
 ACTIVITY_LIMIT = 30
 
 
+# 记录一条个人主页动态（喂猫、乐跑等），文本截断 80 字。
 def log_activity(uid: int, kind: str, text: str):
     """喂猫、乐跑这类没有现成流水的事，单独记一行给主页的动态看。"""
     execute("INSERT INTO mp_activity(user_id,kind,text,day,at) VALUES(?,?,?,?,?)",
             (uid, kind, (text or "")[:80], day_key(time.time()), time.time()))
 
 
+# 清理 30 天前的个人主页动态。
 def prune_activity():
     execute("DELETE FROM mp_activity WHERE at<?", (time.time() - ACTIVITY_KEEP_DAYS * 86400,))
 
 
+# 汇总某人最近 30 天的动态：NPC 提问（只含成功/失败，不含被拦）、喂猫/乐跑、留言板发言，按时间倒序。
 def activity_feed(uid: int, limit: int = ACTIVITY_LIMIT) -> list:
     """一个人最近 30 天的动态：NPC 对话、喂猫、乐跑、留言板发言，按时间倒序。
 
@@ -873,6 +1035,7 @@ def activity_feed(uid: int, limit: int = ACTIVITY_LIMIT) -> list:
             for i in items[:limit]]
 
 
+# ===== 全校动态（pulse）：数据源与缓存 =====
 # ---------------- 全校动态（2026-11-06） ----------------
 # 右上角「📊 动态」面板的四块：算法哥刷题榜（问 Java 要）、食堂阿姨常被问的、
 # 学霸姐常被问到的知识点、老丁这几天最多的失物。口径都在这一个函数里。
@@ -881,6 +1044,7 @@ CURATED_FOOD = Path("/opt/campus_portal/campus_game_cmr/aunt/data/curated_food.j
 XBG_DB = "/opt/campus_portal/xueba-ge/data/xueba.db"
 
 
+# 从阿姨的菜品库读取全部菜名，按长度降序排列（识别时优先匹配长菜名）。
 def _dish_names() -> list:
     try:
         data = json.loads(CURATED_FOOD.read_text(encoding="utf-8"))
@@ -893,16 +1057,19 @@ def _dish_names() -> list:
 DISH_NAMES = _dish_names()
 
 
+# 归一化提问文本：去掉空白和标点，截取前 30 字，用于统计“常被问的话”。
 def _norm_q(text: str) -> str:
     t = re.sub(r"[\s，。！？、,.!?;；:：()（）\[\]【】…]+", "", text or "")
     return t[:30]
 
 
+# 把 {文本: 次数} 字典按次数倒序、同次数按文本排序，取前 limit 条转成列表。
 def _top_pairs(counter: dict, limit: int = 6) -> list:
     return [{"text": k, "count": v}
             for k, v in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]]
 
 
+# 全校动态·食堂阿姨块：统计近 7 天被问最多的话和最常被提到的菜。
 def cmr_pulse() -> dict:
     """阿姨最近被问最多的话 + 最常出现的菜。菜名从阿姨的菜品库里认，不在库里的不算。"""
     since = time.time() - PULSE_DAYS * 86400
@@ -920,6 +1087,7 @@ def cmr_pulse() -> dict:
     return {"questions": _top_pairs(qs), "dishes": _top_pairs(dishes)}
 
 
+# 全校动态·学霸姐块：只读学霸姐的库，统计近 7 天回答里引用最多的章节（排除习题）。
 def xbg_pulse() -> dict:
     """学霸姐最近回答引用最多的章节。refs 是每条回答自己带的出处，不推断。"""
     try:
@@ -948,6 +1116,7 @@ def xbg_pulse() -> dict:
     return {"points": _top_pairs(counts)}
 
 
+# 全校动态·保安老丁块：统计近 7 天失物/认领事件里出现次数最多的物品。
 def ld_pulse() -> dict:
     since = time.time() - PULSE_DAYS * 86400
     return {"items": [{"text": r["item"], "count": r["n"], "lost": r["lost"], "claim": r["claim"]}
@@ -956,6 +1125,7 @@ def ld_pulse() -> dict:
                                     "ORDER BY n DESC LIMIT 6", (since,))]}
 
 
+# 全校动态·算法哥块：转发算法哥服务的公开刷题榜数据，服务不在线时返回空并标 offline。
 def agent_pulse() -> dict:
     """算法哥的刷题榜在 Java 那边（MySQL），这里只转发；他不在也不影响另外三块。"""
     try:
@@ -970,6 +1140,7 @@ def agent_pulse() -> dict:
 _PULSE_CACHE = {"at": 0.0, "data": None}
 
 
+# 全校动态总入口：合并四个 NPC 的数据，结果缓存 10 秒，避免每次刷新都查库/转发。
 def pulse_payload() -> dict:
     now = time.time()
     if _PULSE_CACHE["data"] and now - _PULSE_CACHE["at"] < 10:
@@ -980,14 +1151,17 @@ def pulse_payload() -> dict:
     return data
 
 
+# 清理 30 天前的老丁失物事件记录。
 def prune_pulse():
     execute("DELETE FROM mp_pulse_event WHERE at<?", (time.time() - 30 * 86400,))
 
 
+# 把 NPC 的内部代号（xbg/cmr/ld/agent）翻译成中文名。
 def npc_kind_name(kind: str) -> str:
     return NPC_KINDS.get(kind, kind)
 
 
+# 读取 NPC 每人每角色每日提问的全局默认上限（后台可改，非法值回退默认 200）。
 def npc_default_limit() -> int:
     try:
         return max(1, int(setting_get("npc_daily_default", str(NPC_DAILY_DEFAULT))))
@@ -995,12 +1169,14 @@ def npc_default_limit() -> int:
         return NPC_DAILY_DEFAULT
 
 
+# 取某账号对某角色的每日提问上限：有单独设置用单独的，否则用全局默认。
 def npc_user_limit(uid: int, kind: str) -> int:
     """单账号对单角色的每日上限：有单独设过就用它，否则用全局默认。"""
     r = row("SELECT daily FROM mp_npc_limit WHERE user_id=? AND kind=?", (uid, kind))
     return int(r["daily"]) if r and r["daily"] > 0 else npc_default_limit()
 
 
+# 查某账号对某角色是否被停用提问权（'*' 表示全部角色，优先返回）。
 def npc_ban_of(uid: int, kind: str):
     """这个账号对这个角色有没有被停用。'*' 优先（停用全部角色）。"""
     now = time.time()
@@ -1008,17 +1184,20 @@ def npc_ban_of(uid: int, kind: str):
                "AND (until=0 OR until>?) ORDER BY (kind='*') DESC LIMIT 1", (uid, kind, now))
 
 
+# 统计某账号今天对某角色真正进了模型的提问次数（只算 ok/soft）。
 def npc_today_count(uid: int, kind: str) -> int:
     """今天真正进了模型的提问数。被拦下的（block/banned/quota/rate）不算额度。"""
     return row("SELECT COUNT(*) AS n FROM mp_npc_chat WHERE user_id=? AND kind=? AND day=? "
                "AND verdict IN ('ok','soft')", (uid, kind, day_key(time.time())))["n"]
 
 
+# 记一条 NPC 提问流水（问题截断 500 字），带判定结果 verdict，供后台和动态查询。
 def npc_log(uid: int, kind: str, text: str, verdict: str):
     execute("INSERT INTO mp_npc_chat(user_id,kind,text,day,at,verdict) VALUES(?,?,?,?,?,?)",
             (uid, kind, (text or "")[:500], day_key(time.time()), time.time(), verdict))
 
 
+# 清理 NPC 提问流水：删除 90 天前的，并保证总量不超过 20 万行。
 def prune_npc_log():
     execute("DELETE FROM mp_npc_chat WHERE at<?", (time.time() - NPC_LOG_KEEP_DAYS * 86400,))
     n = row("SELECT COUNT(*) AS n FROM mp_npc_chat")["n"]
@@ -1027,6 +1206,7 @@ def prune_npc_log():
                 "(SELECT id FROM mp_npc_chat ORDER BY id ASC LIMIT ?)", (n - NPC_LOG_MAX_ROWS,))
 
 
+# 组装后台「NPC 对话」页签所需数据：统计、当日流水、各账号用量与限额、停用名单和可选角色。
 def npc_admin_payload(query: dict) -> dict:
     """管理后台「NPC 对话」页签的全部数据，一次给全。"""
     day = (query.get("day") or [""])[0]
@@ -1091,12 +1271,14 @@ def npc_admin_payload(query: dict) -> dict:
     }
 
 
+# 把时间戳格式化成北京时间“YYYY-MM-DD HH:MM”字符串（后台展示统一用它）。
 def stamp_text(ts) -> str:
     if not ts:
         return ""
     return datetime.fromtimestamp(float(ts) + TZ_SHIFT, timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
+# 取 HTTP 请求的客户端 IP：只有对端是本机（经 nginx 转发）时才信 X-Forwarded-For，并取最后一段。
 def client_ip(handler) -> str:
     """后台要显示的登录 IP。大厅前面可能挂着 nginx，那样 peer 永远是 127.0.0.1，
     所以只有"确实是从本机来的"才信 X-Forwarded-For（直连时伪造不了）。"""
@@ -1110,6 +1292,7 @@ def client_ip(handler) -> str:
     return addr
 
 
+# 取 WebSocket 连接的客户端 IP，规则同 client_ip()：只有本机对端才信转发头并取最后一段。
 def ws_ip(ws) -> str:
     """联机那条连接上的客户端 IP。跟 client_ip() 一个规矩：确实是本机来的才信转发头。"""
     peer = ""
@@ -1127,6 +1310,7 @@ def ws_ip(ws) -> str:
     return forwarded.split(",")[-1].strip() if forwarded and not peer else peer
 
 
+# 启动时收尾上次异常退出遗留的“仍在游玩”记录：按最后在线时间补 ended_at，上限 12 小时。
 def close_stale_plays():
     """重启会把"还在玩"的那一段永远挂在那儿（ended_at 为空）。
     启动时按最后一次在线心跳补个结束时间，补不上的就按开始时间收尾 —— 宁短勿长。"""
@@ -1136,10 +1320,12 @@ def close_stale_plays():
             "WHERE ended_at IS NULL")
 
 
+# 记一条登录日志（用户、时间、IP），后台的登录记录与日活都据此统计。
 def record_login(user_id: int, ip: str):
     execute("INSERT INTO mp_login_log(user_id,at,ip) VALUES(?,?,?)", (user_id, time.time(), ip))
 
 
+# ===== WAF（CrowdSec）对接配置与社区情报缓存 =====
 # ---------------- WAF（CrowdSec）对接（2026-11-05） ----------------
 # CrowdSec 的本地 API 只听 127.0.0.1:8080，用 bouncer 级别的 key 只能读决策、
 # 不能改配置，所以把 key 给网站进程是安全的。key 存在 /etc/campus-portal/app.env。
@@ -1156,6 +1342,7 @@ CAPI_CACHE = {"ts": 0.0, "count": 0, "busy": False}
 CAPI_LOCK = threading.Lock()
 
 
+# 计算 CrowdSec 决策剩余秒数：支持 Go 风格时长串（3h51m44s）和 until 时间戳，认不出返回 None。
 def _secs_left(d):
     """算这条决策还剩多久。CrowdSec 给的是 Go 风格时长串（3h51m44.2s），
     有的版本给 until 时间戳；两种都认，认不出就返回 None（前端显示"永久"）。"""
@@ -1179,6 +1366,7 @@ def _secs_left(d):
     return None
 
 
+# 从 CrowdSec LAPI 拉取社区情报黑名单条数写入缓存，结束时清掉 busy 标记。
 def _capi_fetch(timeout=25):
     """取社区情报条数，结果丢进缓存。"""
     try:
@@ -1199,6 +1387,7 @@ def _capi_fetch(timeout=25):
             CAPI_CACHE["busy"] = False
 
 
+# 返回缓存的社区情报条数；缓存过期时叫醒后台线程刷新，首次无数据时同步取一次。
 def _capi_count():
     """返回缓存的社区情报条数，顺手在过期时叫醒后台线程。
 
@@ -1218,6 +1407,7 @@ def _capi_count():
         return CAPI_CACHE["count"]
 
 
+# 组装后台「网络安全」页的 WAF 数据：本机决策列表（带归属地、剩余时间）和社区情报条数。
 def waf_payload():
     """后台"网络安全"页要的 WAF 数据。没装/没配 key 时返回 installed=False，前端照常显示。
 
@@ -1265,12 +1455,14 @@ def waf_payload():
     return out
 
 
+# 根据解封时间生成封号提示文案（永久封禁与限时封禁两种说法）。
 def ban_message(banned_until: float) -> str:
     if banned_until >= BAN_FOREVER:
         return "该账号已被封禁，请联系管理员"
     return f"该账号封禁至 {stamp_text(banned_until)}，时间到之后才能登录"
 
 
+# ===== 审核与举报：类型映射常量 =====
 # ---------------- 审核与举报（2026-11-06） ----------------
 # 口径：先发布、后审核。内容照常进库、照常显示，同时往 mp_review 记一行。
 # 管理员在「审核和举报中心」里通过（什么都不用做）或清理（真删）。
@@ -1280,21 +1472,25 @@ REVIEW_KINDS = {"announce": "留言板", "bld_comment": "楼宇留言", "bld_pho
 REPORT_KINDS = {"chat": "私聊", "forum_post": "论坛帖子", "forum_comment": "论坛评论"}
 
 
+# 取某用户拉黑的全部目标用户 ID 列表。
 def blocked_ids(user_id: int) -> list:
     return [r["target_id"] for r in rows("SELECT target_id FROM mp_block WHERE user_id=?", (user_id,))]
 
 
+# 判断某用户当前是否处于禁言期。
 def is_muted(user_id: int) -> bool:
     info = row("SELECT muted_until FROM mp_user WHERE id=?", (user_id,))
     return bool(info and info["muted_until"] and info["muted_until"] > time.time())
 
 
+# 根据解禁时间生成禁言提示文案（永久与限时两种）。
 def mute_message(muted_until: float) -> str:
     if muted_until >= BAN_FOREVER:
         return "你已被禁言，暂时不能发私聊、留言板、楼宇留言/照片和论坛帖子/评论，也不能点赞，可以浏览别人的内容"
     return f"你被禁言到 {stamp_text(muted_until)}，这期间不能发私聊、留言板、楼宇留言/照片和论坛帖子/评论，也不能点赞"
 
 
+# 先发布后审核：写一条待审记录进 mp_review，并排队发一封审核提醒邮件给管理员。
 def push_review(kind: str, ref_id: int, user_id: int, ip: str, content: str, extra: str = ""):
     """先发布后审核：内容落库的同时记一条待审记录，后台据此排队。"""
     execute("INSERT INTO mp_review(kind,ref_id,user_id,ip,content,extra,status,created_at) VALUES(?,?,?,?,?,?,0,?)",
@@ -1311,6 +1507,7 @@ def push_review(kind: str, ref_id: int, user_id: int, ip: str, content: str, ext
         print(f"[alert] 待审提醒没排上：{exc}")
 
 
+# 把 mp_review 行转成后台审核列表项：作者/状态/内容，楼宇内容附楼名，论坛内容附原帖上下文。
 def _review_dict(r) -> dict:
     u = row("SELECT nickname,muted_until,banned_until FROM mp_user WHERE id=?", (r["user_id"],)) if r["user_id"] else None
     item = {"id": r["id"], "kind": r["kind"], "kindName": REVIEW_KINDS.get(r["kind"], r["kind"]),
@@ -1332,6 +1529,7 @@ def _review_dict(r) -> dict:
     return item
 
 
+# 把 mp_report 行转成后台举报列表项：举报人、被举报人、内容快照、处理结果。
 def _report_dict(r) -> dict:
     rep = row("SELECT nickname FROM mp_user WHERE id=?", (r["reporter_id"],))
     tgt = row("SELECT nickname,muted_until,banned_until FROM mp_user WHERE id=?", (r["target_id"],))
@@ -1348,6 +1546,7 @@ def _report_dict(r) -> dict:
             "handler": r["handler"] or "", "action": r["action"] or ""}
 
 
+# 汇总后台「审核和举报中心」的全部数据：待审/已处理内容与待处理/已处理举报。
 def review_payload() -> dict:
     pending = [_review_dict(r) for r in rows("SELECT * FROM mp_review WHERE status=0 ORDER BY id DESC LIMIT 200")]
     handled = [_review_dict(r) for r in rows("SELECT * FROM mp_review WHERE status<>0 ORDER BY id DESC LIMIT 100")]
@@ -1358,6 +1557,7 @@ def review_payload() -> dict:
             "counts": {"pending": len(pending), "reports": len(reports)}}
 
 
+# 从任意线程安全地向全部在线连接广播一条消息（如内容被清理后的移除通知）。
 def notify_all(payload: dict):
     """内容被清理时广播一枪，开着的页面立刻把它拿掉，不用等刷新。"""
     loop = event_loop
@@ -1369,11 +1569,13 @@ def notify_all(payload: dict):
         pass
 
 
+# 更新一条审核记录的状态、审核时间与审核人。
 def review_mark(rev_id: int, status: int, admin_name: str):
     execute("UPDATE mp_review SET status=?,reviewed_at=?,reviewer=? WHERE id=?",
             (status, time.time(), admin_name, rev_id))
 
 
+# 清理一条被否掉的内容：按类型真删对应表数据（照片连文件一起删）、广播移除通知并结案。
 def review_remove(rev_id: int, admin_name: str) -> dict:
     """清理一条被否掉的内容：真删，删完广播。照片连文件一起删。"""
     rev = row("SELECT * FROM mp_review WHERE id=?", (rev_id,))
@@ -1413,6 +1615,7 @@ def review_remove(rev_id: int, admin_name: str) -> dict:
     return {"ok": True, "review": review_payload()}
 
 
+# 校验当前请求者是管理员：先过普通登录，再查 mp_user.is_admin。
 def require_admin(handler):
     """先过普通登录，再看 mp_user.is_admin。两关都过才返回 user。"""
     user = handler.auth()
@@ -1422,6 +1625,7 @@ def require_admin(handler):
     return user
 
 
+# 统计最近 N 天的日活：分别按登录、开始游玩、结束游玩和各小应用去重计数（不含管理员）。
 def admin_stats(days: int = 7) -> dict:
     """最近 days 天的日活。日活 = 当天登录过或联机玩过的人（同一个号一天只算一次）。"""
     now = time.time()
@@ -1467,6 +1671,7 @@ def admin_stats(days: int = 7) -> dict:
             "apps_meta": [{"key": k, "name": v} for k, v in APP_KEYS.items()]}
 
 
+# 列出后台用户管理页所需的全部账号信息：注册/最后登录时间与 IP、游玩时长与次数、封禁/禁言状态。
 def admin_users() -> list:
     now = time.time()
     result = []
@@ -1496,6 +1701,7 @@ def admin_users() -> list:
     return result
 
 
+# 启动时准备管理员账号：已存在同名账号只标记为管理员，否则按 MP_ADMIN_PASS 新建。
 def seed_admin():
     """建管理员账号。已经有同名账号就只把它标成管理员，绝不覆盖密码。"""
     existing = row("SELECT id FROM mp_user WHERE nickname=?", (ADMIN_NICK,))
@@ -1514,6 +1720,7 @@ def seed_admin():
         db.execute("INSERT INTO mp_npc_secret(user_id,secret) VALUES(?,?)", (cur.lastrowid, secrets.token_bytes(32)))
 
 
+# ===== 每日任务（猫粮 / 乐跑）：常量与规则 =====
 # ---------------------------------------------------------------------------
 # 每日任务（2026-11-04）
 #   一天两份猫粮，来源只有两个：
@@ -1531,6 +1738,7 @@ RUN_ZONE = (423.0, 152.0, 828.0, 898.0)   # 操场的包围盒（世界像素）
 DAILY_MAX_FOOD = 2
 
 
+# 取某用户某天的每日任务记录，没有就按默认值插一行新记录（幂等）。
 def daily_row(user_id: int, day: int | None = None) -> dict:
     day = day_key(time.time()) if day is None else day
     with lock:
@@ -1538,6 +1746,7 @@ def daily_row(user_id: int, day: int | None = None) -> dict:
     return dict(row("SELECT * FROM mp_daily WHERE user_id=? AND day=?", (user_id, day)))
 
 
+# 发放当天的一份猫粮（login=上线赠送，run=乐跑奖励），重复调用不会多发。
 def daily_grant(user_id: int, kind: str) -> None:
     """发一份粮。重复调用不会多发（记的是"发过没有"，不是余额）。"""
     column = {"login": "login_food", "run": "run_food"}[kind]
@@ -1546,6 +1755,7 @@ def daily_grant(user_id: int, kind: str) -> None:
     execute(f"UPDATE mp_daily SET {column}=1 WHERE user_id=? AND day=?", (user_id, day))
 
 
+# 生成每日任务状态：两份粮是否已发、已用几份、还剩几份、今日圈数与目标圈数。
 def daily_state(user_id: int) -> dict:
     r = daily_row(user_id)
     return {"day": day_text(r["day"]), "loginFood": bool(r["login_food"]), "runFood": bool(r["run_food"]),
@@ -1554,6 +1764,7 @@ def daily_state(user_id: int) -> dict:
             "laps": r["laps"], "goal": RUN_GOAL}
 
 
+# 喂猫时从当天余额里扣一份猫粮；余额不足返回 False 且不扣。
 def daily_use_food(user_id: int) -> bool:
     """喂猫前扣一份。不够就一份都不扣（不是扣成负数）。"""
     r = daily_row(user_id)
@@ -1563,10 +1774,12 @@ def daily_use_food(user_id: int) -> bool:
     return True
 
 
+# 判断坐标是否在操场范围内（包围盒外扩 80 像素），服务端据此确认“过圈”有效。
 def in_run_zone(x: float, y: float) -> bool:
     return RUN_ZONE[0] - 80 <= x <= RUN_ZONE[2] + 80 and RUN_ZONE[1] - 80 <= y <= RUN_ZONE[3] + 80
 
 
+# ===== 网络安全：端口表、扫描特征与限流常量 =====
 # ---------------------------------------------------------------------------
 # 网络安全（后台第二个页签，2026-11-04）
 #   能做的：看清谁在敲门、把敲门的人挡在外面、流量突然暴涨时自动挡。
@@ -1587,6 +1800,7 @@ SEC_RATE_WINDOW = 60
 SEC_RATE_DEFAULT = 600           # 60 秒内超过这么多请求就算异常（自动封禁默认关着）
 SEC_AUTOBAN_SECONDS = 3600
 
+# ===== 扫站探测特征正则（路径 / 文件 / UA） =====
 # ---------------- 扫站探测：命中即永久封禁（2026-11-05） ----------------
 # 判据只列"正常玩家绝不可能访问"的东西。宁可漏，不可错：
 # 手滑打错网址不该被永久封，而 /wp-admin、/.env 这种路径没人会点。
@@ -1615,6 +1829,7 @@ SCAN_UA = re.compile(
     r"|openvas|dirbuster|gobuster|feroxbuster|wfuzz|xray|censys|shodan)", re.I)
 
 
+# 判断 IP 是否为本机/内网/链路本地地址（这类地址永远不会被自动封禁）。
 def is_local_ip(ip: str) -> bool:
     """本机 / 内网地址永远不封：端口探活、健康检查都在这些地址上跑。"""
     try:
@@ -1624,6 +1839,7 @@ def is_local_ip(ip: str) -> bool:
         return False
 
 
+# 判断请求是否像扫站探测（敏感路径或扫描器 UA），命中返回原因说明，否则返回空串。
 def scan_hit(path: str, ua: str) -> str:
     """是不是扫站请求。返回命中说明，空串表示正常。"""
     try:
@@ -1635,6 +1851,7 @@ def scan_hit(path: str, ua: str) -> str:
         pass
     return ""
 
+# ===== 限流阈值与保留数量常量 =====
 _log_writes = 0                        # 写了几条请求记录，用来决定什么时候清旧数据
 # 密码校验接口对外的调用次数（每 IP 每分钟 30 次）。这个接口会替调用者去问
 # 泄露库，不设上限就变成免费的公共查询代理了。
@@ -1654,19 +1871,23 @@ CAPTCHA_VERIFY_PER_MIN = 20
 NICK_CHECK_PER_MIN = 40
 
 
+# 从 mp_setting 表读一个后台开关配置项，不存在则返回默认值。
 def setting_get(key: str, default: str = "") -> str:
     r = row("SELECT v FROM mp_setting WHERE k=?", (key,))
     return r["v"] if r else default
 
 
+# 写入/更新一个后台开关配置项（upsert）。
 def setting_set(key: str, value: str):
     execute("INSERT INTO mp_setting(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (key, value))
 
 
+# 维护模式是否开启（开启后对外返回 503，管理员不受影响）。
 def maintenance_on() -> bool:
     return setting_get("maintenance", "0") == "1"
 
 
+# 读取自动封禁阈值：一分钟内请求超过该值就自动封 IP（默认 600，自动封禁默认关着）。
 def autoban_threshold() -> int:
     try:
         return int(setting_get("autoban_threshold", str(SEC_RATE_DEFAULT)))
@@ -1674,10 +1895,12 @@ def autoban_threshold() -> int:
         return SEC_RATE_DEFAULT
 
 
+# 自动封禁开关是否开启。
 def autoban_on() -> bool:
     return setting_get("autoban", "0") == "1"
 
 
+# 查某个 IP 当前生效的封禁记录（until=0 为永久，已过期的当没封）。
 def ip_ban_of(ip: str):
     """返回生效中的封禁记录（until=0 表示永久），没有就返回 None。"""
     r = row("SELECT * FROM mp_ip_ban WHERE ip=?", (ip,))
@@ -1688,6 +1911,7 @@ def ip_ban_of(ip: str):
     return r
 
 
+# 记一次请求命中，返回该 IP 最近 60 秒内的请求次数（走 rate_store 滑动窗口）。
 def note_hit(ip: str) -> int:
     """记一次敲门，返回这一分钟内该 IP 的次数。
 
@@ -1697,11 +1921,13 @@ def note_hit(ip: str) -> int:
     return rate_store.hit("req:" + ip, SEC_RATE_WINDOW)[0]
 
 
+# ===== 离线 IP 归属地库（ip2region xdb）与缓存 =====
 GEO_DB = ROOT / "mp" / "ip2region_v4.xdb"   # 离线归属地库（ip2region v4，约 11 MB）
 _geo_db = None                                # mmap 进来的库；第一次用的时候才读
 _geo_lock = threading.Lock()
 
 
+# 判断是否为内网/本机/保留地址（或非法 IP 串），是的话不查归属地库。
 def is_private_ip(ip: str) -> bool:
     try:
         a = ipaddress.ip_address(ip)
@@ -1710,6 +1936,7 @@ def is_private_ip(ip: str) -> bool:
     return a.is_private or a.is_loopback or a.is_link_local or a.is_reserved
 
 
+# 把离线归属地库文件 mmap 进内存（只读、懒加载），文件不存在返回 None。
 def _geo_open():
     """把库整块映射进内存（只读）。文件不在就返回 None，后台照常显示，只是没有地区。"""
     global _geo_db
@@ -1728,6 +1955,7 @@ def _geo_open():
     return _geo_db
 
 
+# 在 ip2region xdb 库里二分查找 IPv4 归属地，返回原始“国家|省份|城市|运营商|代码”串。
 def _geo_search(ip: str) -> str:
     """在离线库里查一个 IPv4，返回 "中国|0|山东省|济南市|联通" 这种原始串；查不到回空串。
 
@@ -1768,6 +1996,7 @@ def _geo_search(ip: str) -> str:
     return ""
 
 
+# 把 IP 归属地格式化成一行展示文字（如“山东 济南 · 联通”），内网 IP 直接标“内网 / 本机”。
 def geo_region(ip: str) -> str:
     """给列表用：返回 "山东 济南 · 联通" 这种一行字；内网 IP 直接标出来；查不到回空串。"""
     if not ip:
@@ -1796,10 +2025,12 @@ def geo_region(ip: str) -> str:
     return " · ".join(x for x in (region, isp) if x)
 
 
+# 批量查询多个 IP 的归属地，返回 {IP: 地区文字} 字典。
 def geo_regions(ips) -> dict:
     return {ip: geo_region(ip) for ip in set(ips) if ip}
 
 
+# 记一条 HTTP 请求日志（IP/路径/状态码），每写 2000 条顺手清理一次过期日志。
 def security_log_request(ip: str, path: str, status: int):
     global _log_writes
     execute("INSERT INTO mp_http_log(ip,at,path,status) VALUES(?,?,?,?)", (ip, time.time(), path[:120], status))
@@ -1811,6 +2042,7 @@ def security_log_request(ip: str, path: str, status: int):
             pass
 
 
+# 取所有管理员账号登录用过的 IP 集合（这些 IP 任何情况下都不允许被封）。
 def admin_ips() -> set:
     """管理员账号登录用过的 IP。这些地址一律不许封（手动和自动都不许）——
     封了管理员自己就再也进不来后台了，只能去云控制台救。"""
@@ -1822,6 +2054,7 @@ def admin_ips() -> set:
         return set()
 
 
+# 封禁一个 IP：seconds<=0 为永久，否则为限时；重复封禁更新原因与到期时间，并清零该 IP 的限流计数。
 def ban_ip(ip: str, reason: str, seconds: float, auto: int = 0):
     """封一个 IP。seconds<=0 表示永久。已经封过的只是更新原因和时间。"""
     until = 0.0 if seconds <= 0 else time.time() + seconds
@@ -1831,10 +2064,12 @@ def ban_ip(ip: str, reason: str, seconds: float, auto: int = 0):
     rate_store.reset("req:" + ip)
 
 
+# 从自家封禁表里删掉一个 IP 的封禁记录。
 def unban_ip(ip: str):
     execute("DELETE FROM mp_ip_ban WHERE ip=?", (ip,))
 
 
+# 查 CrowdSec 里某个 IP 当前的决策列表；未配置或连不上时当作没封。
 def waf_decisions_of(ip: str) -> list:
     """查 CrowdSec 里这个 IP 的决策。没装、没 key、连不上都当作没封，不挡这次查询。"""
     if not CROWDSEC_KEY:
@@ -1856,6 +2091,7 @@ def waf_decisions_of(ip: str) -> list:
         return []
 
 
+# 用本机 cscli 删除 CrowdSec 里某 IP 的决策，返回（删除条数, 错误说明）。
 def unban_waf_ip(ip: str):
     """删掉 CrowdSec 里这个 IP 的本机决策。返回（删了几条，错误说明）。
 
@@ -1877,6 +2113,7 @@ def unban_waf_ip(ip: str):
         return 0, str(exc)[:160]
 
 
+# 后台查询单个 IP：分别返回自家封禁表、WAF 决策、归属地以及综合是否被封。
 def ip_lookup(ip: str) -> dict:
     """后台查一个 IP：自家封禁表与 WAF 各查一遍，两边口径不同，分开返回。"""
     b = row("SELECT * FROM mp_ip_ban WHERE ip=?", (ip,))
@@ -1892,6 +2129,7 @@ def ip_lookup(ip: str) -> dict:
             "banned": bool((db and not db["expired"]) or waf)}
 
 
+# 启动时清理私聊历史：每个会话只保留最近 CHAT_KEEP（200）条消息。
 def prune_chat():
     """启动时把历史残留的超额消息清一遍（正常聊天时每条消息进来就会顺手裁）。"""
     try:
@@ -1906,6 +2144,7 @@ def prune_chat():
         print("[chat] 清理历史失败:", exc)
 
 
+# 清理安全相关的过期数据：请求日志、登录失败、到期封禁、过期验证码与票据。
 def prune_security_log():
     execute("DELETE FROM mp_http_log WHERE at<?", (time.time() - SEC_LOG_KEEP_DAYS * 86400,))
     execute("DELETE FROM mp_login_fail WHERE at<?", (time.time() - SEC_LOG_KEEP_DAYS * 86400,))
@@ -1919,6 +2158,7 @@ def prune_security_log():
 PROC_NET = os.environ.get("MP_PROC_NET", "/proc/net")   # 测试时可以换成别的目录
 
 
+# 读取 /proc/net/tcp{,6} 得到当前监听中的端口列表（绑定地址、服务名、是否本服务端口）。
 def listen_ports() -> list:
     """从 /proc/net/tcp{,6} 读监听中的端口（不需要 root）。拿不到就返回空表，界面会说明。"""
     found = {}
@@ -1959,6 +2199,7 @@ def listen_ports() -> list:
     return result
 
 
+# 组装后台「网络安全」页签的全部数据：24 小时请求曲线、IP 排行、扫站记录、封禁名单、登录失败、监听端口与开关状态。
 def security_payload() -> dict:
     now = time.time()
     start24 = now - 86400
@@ -2019,6 +2260,7 @@ def security_payload() -> dict:
     }
 
 
+# ===== 楼宇主页（照片墙 + 留言）：常量配置 =====
 # ---------------------------------------------------------------------------
 # 楼宇主页：照片墙 + 留言（building/ 模块，2026-11-04）
 #   照片只收 base64 的 jpeg/png/webp（前端先用 canvas 压到长边 1400），落盘在
@@ -2044,18 +2286,21 @@ BLD_PHOTO_MAX = 200          # 每栋楼最多 200 张
 BLD_USER_PHOTO_MAX = 6       # 每人每栋楼最多传 6 张，防止一个人刷满整面墙
 
 
+# 把楼宇照片行转成前端格式：图片 URL、寄语、时间、上传者信息。
 def bld_photo_dict(p):
     who = player_of(p["user_id"]) or {"id": p["user_id"], "nickname": "已注销", "look": DEFAULT_LOOK}
     return {"id": p["id"], "url": "/" + p["file"], "note": p["note"], "at": now_iso(p["created_at"]),
             "by": {"id": who["id"], "nickname": who["nickname"], "look": who["look"]}}
 
 
+# 把楼宇留言行转成前端格式：内容、时间、留言者信息。
 def bld_comment_dict(c):
     who = player_of(c["user_id"]) or {"id": c["user_id"], "nickname": "已注销", "look": DEFAULT_LOOK}
     return {"id": c["id"], "content": c["content"], "at": now_iso(c["created_at"]),
             "by": {"id": who["id"], "nickname": who["nickname"], "look": who["look"]}}
 
 
+# 取某栋楼的照片墙（全部照片）与最近 200 条留言。
 def bld_payload(slug):
     photos = rows("SELECT * FROM mp_bld_photo WHERE bld=? ORDER BY id DESC", (slug,))
     comments = rows("SELECT * FROM mp_bld_comment WHERE bld=? ORDER BY id DESC LIMIT 200", (slug,))
@@ -2064,6 +2309,7 @@ def bld_payload(slug):
             "comments": [bld_comment_dict(c) for c in comments]}
 
 
+# 校验并保存楼宇照片（data URL 形式的 jpeg/png/webp，解码、验大小与文件头，按内容哈希命名落盘），返回相对 ROOT 的路径。
 def save_bld_photo(slug: str, data_url: str) -> str:
     m = re.match(r"^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$", data_url or "")
     if not m:
@@ -2086,6 +2332,7 @@ def save_bld_photo(slug: str, data_url: str) -> str:
     return f"building/photos/{name}"
 
 
+# 启动时按 building/seed/manifest.json 把首批种子照片幂等补录进库，上传人挂在固定的「像素校园小编」账号下。
 def seed_building():
     """把 building/seed/ 里的首批照片补录进库（幂等，靠 mp_bld_photo.file 唯一键）。
     上传人是一个固定账号「像素校园小编」：密码随机、不对外，只用来挂名。"""
@@ -2122,6 +2369,7 @@ def seed_building():
             print(f"[building] 补录种子照片 {added} 张")
 
 
+# 大厅的 HTTP 请求处理器：统一入口守卫（封禁/维护/扫站）、各 /api/mp/* 接口、静态文件与 NPC 反向代理。
 class Handler(BaseHTTPRequestHandler):
     # 维护模式下仍然放行：管理员自己的页面、登录注册（不然管理员也进不来）、健康检查
     MAINT_ALLOW = {"/admin.html", "/mp/admin.js", "/mp/admin.css", "/mp/look.js",
@@ -2129,6 +2377,7 @@ class Handler(BaseHTTPRequestHandler):
                    "/api/mp/captcha", "/api/mp/captcha/verify", "/api/mp/nickname/check",
                    "/api/mp/session", "/api/mp/health", "/favicon.ico"}
 
+    # 每个 HTTP 请求结束时触发：打日志、记请求流水、计一分钟内次数，并按开关决定是否自动封禁。
     def log_message(self, fmt, *args):
         print("[http] " + fmt % args)
         # 这一行同时干三件事：把请求记进"谁在敲门"、给这个 IP 计一分钟内的次数、
@@ -2148,6 +2397,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    # 补发三个基础安全响应头后再结束响应头（每个响应只加一次）。
     def end_headers(self):
         # 三个安全响应头，所有响应（包括转发出去的）都带上，成本为零。
         if not getattr(self, "_sec_hdr", False):
@@ -2160,6 +2410,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         super().end_headers()
 
+    # 判断当前请求是否来自管理员（Bearer 令牌或 Cookie 会话），封禁与维护模式都要先问它。
     def is_admin_request(self):
         """这个请求背后是不是管理员。封禁和维护模式都要先问这一句——
         否则管理员把自己 IP 封了、或者开了维护模式，就再也进不去后台了。"""
@@ -2176,6 +2427,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return False
 
+    # 不回任何内容直接掐断连接，用于扫站探测的永久封禁，不向对方暴露服务器信息。
     def drop_connection(self):
         """不回状态码、不回正文，直接把连接掐掉 —— 扫站的连"这里有什么"都问不到。"""
         try:
@@ -2185,6 +2437,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         return True
 
+    # 请求总闸：扫站探测→永久封禁、IP 封禁检查、维护模式拦截（放行管理员和必要入口），已处理完返回 True。
     def guard(self):
         """每个请求进门先过这里。返回 True 表示已经答复完了，调用方直接 return。"""
         try:
@@ -2232,6 +2485,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return False
 
+    # 发送 JSON 响应（UTF-8、不缓存，可选附带 Set-Cookie）。
     def send_json(self, code, data, cookie=None):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -2243,6 +2497,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # 发送 HTML 响应（UTF-8、不缓存）。
     def send_page(self, code, html):
         body = html.encode("utf-8")
         self.send_response(code)
@@ -2252,12 +2507,14 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # 读取并解析 JSON 请求体（校验 Content-Length，为空或超上限直接报错）。
     def body(self, limit=4096):
         size = int(self.headers.get("Content-Length", "0"))
         if size < 1 or size > limit:
             raise ValueError("请求数据过大或为空")
         return json.loads(self.rfile.read(size))
 
+    # 从 Authorization Bearer 令牌解析当前登录用户，未登录或已封禁则抛 PermissionError。
     def auth(self):
         bearer = self.headers.get("Authorization", "")
         user = token_user(bearer[7:] if bearer.startswith("Bearer ") else "")
@@ -2267,6 +2524,7 @@ class Handler(BaseHTTPRequestHandler):
             raise PermissionError(ban_message(user["banned_until"]))
         return user
 
+    # 从 Cookie（mp_session）解析浏览器会话用户，返回（用户, 令牌摘要），被封禁视为未登录。
     def browser_session(self):
         cookies = SimpleCookie()
         try:
@@ -2282,6 +2540,7 @@ class Handler(BaseHTTPRequestHandler):
             return None, digest
         return user, digest
 
+    # NPC 聊天接口的两道闸：先查停用/限速/每日额度，再对提问做提示词注入体检，返回（拒绝响应, 体检结论, 问题文本）。
     def npc_gate(self, kind, user, body):
         """NPC 提问的两道闸。返回 (refusal, pending, text)。
 
@@ -2332,6 +2591,7 @@ class Handler(BaseHTTPRequestHandler):
             return None, "soft", text
         return None, "ok", text
 
+    # 把 /xbg /ld /cmr /agent 等请求反向代理到对应本机 NPC 服务：校验登录、路径与授权，聊天接口先过 npc_gate，上游响应后记提问流水。
     def proxy(self, path):
         browser_user, digest = self.browser_session()
         if not browser_user:
@@ -2405,6 +2665,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    # 处理全部 POST 请求：好友、注册登录、验证码、楼宇、任务、论坛、举报、拉黑及后台管理等接口，其余转给代理。
     def do_POST(self):
         if self.guard():
             return
@@ -3058,6 +3319,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             self.send_json(400, {"error": str(exc)})
 
+    # 处理 PUT 请求：/api/mp/profile/me 保存个人资料（形象/简介/学院/年级/标签/可见性），其余转给代理。
     def do_PUT(self):
         if self.guard():
             return
@@ -3092,6 +3354,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             self.send_json(400, {"error": str(exc)})
 
+    # 后台只读接口分发：管理员信息、用户列表、NPC、审核、安全、WAF、统计、论坛查看与用户详情。
     def admin_get(self, path, u):
         """后台的只读接口。命令行的权限判定只有一条：mp_user.is_admin 为真。"""
         info = row("SELECT is_admin FROM mp_user WHERE id=?", (u["id"],))
@@ -3207,6 +3470,7 @@ class Handler(BaseHTTPRequestHandler):
             })
         return self.send_json(404, {"error": "接口不存在"})
 
+    # 处理 GET 请求：各类 /api/mp/* 查询接口（验证码、昵称检测、天气、楼宇、论坛、在线列表等）+ 静态文件服务，其余转给代理。
     def do_GET(self):
         if self.guard():
             return
@@ -3333,6 +3597,20 @@ class Handler(BaseHTTPRequestHandler):
         if not target.is_relative_to(ROOT) or not target.is_file():
             self.send_error(404)
             return
+        # 改完即生效的源码：用 ETag 重新校验。没改动时走 304 只回几百字节，
+        # 手机弱网重进校园不用每次重下 700KB+ 的整页 HTML；改过就立刻是新内容。
+        try:
+            st = target.stat()
+            etag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
+        except OSError:
+            etag = ""
+        if etag and self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
         body = target.read_bytes()
         if requested == "mp/lobby.js":
             body = body.replace(b"__MP_WS_PORT__", str(WS_PORT).encode("ascii"))
@@ -3341,9 +3619,10 @@ class Handler(BaseHTTPRequestHandler):
             body = gzip.compress(body, compresslevel=6)
         self.send_response(200)
         self.send_header("Content-Type", (mimetypes.guess_type(target.name)[0] or "application/octet-stream") + ("; charset=utf-8" if target.suffix in (".html", ".js", ".css") else ""))
-        # 这些文件是改完直接生效的源码，绝不能让浏览器拿缓存：
-        # 以前没发这个头，改完 look.js/lobby.js 后刷新仍是旧画面，看起来像"根本没改"。
-        self.send_header("Cache-Control", "no-store, must-revalidate")
+        # no-cache = 允许存但每次用前必须重新校验，配合上面的 ETag 兼顾"改完即生效"和弱网速度
+        self.send_header("Cache-Control", "no-cache")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Vary", "Accept-Encoding")
         if compressed:
             self.send_header("Content-Encoding", "gzip")
@@ -3351,34 +3630,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    # 处理 DELETE 请求：全部转给 NPC 反向代理。
     def do_DELETE(self):
         if self.guard():
             return
         self.proxy(urlsplit(self.path).path)
 
 
+# 把字典序列化成紧凑 JSON 发给指定 WebSocket 连接。
 async def send(ws, payload):
     await ws.send(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
 
+# 校验一条联机会话是否仍然有效：令牌还有效、未被封禁，且 active 里仍是这条连接。
 def authorized(s):
     u = token_user(s["token"])
     return (active.get(s["id"]) is s and bool(u)
             and not (u["banned_until"] and u["banned_until"] > time.time()))
 
 
+# 向指定的多个会话并行广播同一条消息（逐个校验有效性，单个失败不影响其他）。
 async def broadcast(payload, recipients):
     await asyncio.gather(*(send(s["ws"], payload) for s in recipients if s["ws"].state.name == "OPEN" and authorized(s)), return_exceptions=True)
 
 
+# 提取广播给其他玩家看的角色公开状态：id、昵称、形象、坐标、朝向、场景。
 def peer_data(s):
     return {"id": s["id"], "nickname": s["nickname"], "look": s["look"], "x": s["x"], "y": s["y"], "dir": s["dir"], "scene": s["scene"]}
 
 
+# 通知同场景其他玩家该玩家已离开当前场景（切换场景或下线）。
 async def leave_scene(s, reason="leave"):
     await broadcast({"type": "peer.leave", "id": s["id"], "reason": reason}, [p for p in active.values() if p is not s and p["scene"] == s["scene"]])
 
 
+# ===== 联机鸭子：几何常量与运行状态 =====
 # ---------------- 联机鸭子（2026-11-25） ----------------
 # 之前每台客户端各自跑一份 animateWater：轨道相位、追咬判定都只看本机玩家，
 # 于是同一只鸭子在 A 屏幕上正啄 A、在 B 屏幕上却在别处游。
@@ -3402,6 +3688,7 @@ DUCK_AVOID = [
 DUCK_MARGIN = 6.0
 
 
+# 把鸭子坐标推出湖中障碍物（湖心岛、石塔等矩形）之外，避免穿模。
 def _duck_avoid(x, y):
     for x0, x1, y0, y1 in DUCK_AVOID:
         x0 -= DUCK_MARGIN; x1 += DUCK_MARGIN; y0 -= DUCK_MARGIN; y1 += DUCK_MARGIN
@@ -3424,6 +3711,7 @@ _duck_t = 0.0
 ducks = []
 
 
+# 初始化三只湖中鸭子的轨道、相位和状态。
 def _spawn_ducks():
     A = DUCK_AREA
     for i in range(3):
@@ -3438,6 +3726,7 @@ def _spawn_ducks():
 _spawn_ducks()
 
 
+# 推进鸭子状态机一帧：绕湖游动、发现附近玩家追咬、超距返回，并处理啄击节奏与卡住脱困。
 def _duck_tick(dt):
     global _duck_t
     _duck_t += dt
@@ -3504,6 +3793,7 @@ def _duck_tick(dt):
             d["peck"] = 0.0
 
 
+# 组装要广播的鸭子快照（坐标、朝向、是否在啄、是否在岸上、追咬目标）。
 def duck_payload():
     out = []
     for d in ducks:
@@ -3514,6 +3804,7 @@ def duck_payload():
     return {"type": "ducks", "list": out}
 
 
+# 联机鸭子主循环：约 20Hz 推进状态、10Hz 向户外/剧情场景的在线玩家广播鸭子快照。
 async def duck_loop():
     last = time.monotonic()
     n = 0
@@ -3531,6 +3822,7 @@ async def duck_loop():
             await broadcast(duck_payload(), recipients)
 
 
+# 处理一条联机 WebSocket 消息：心跳、hello 进场、冰火人转发/匹配/成绩、移动、切场景、形象更新、乐跑过圈、留言板与私聊。
 async def handle_message(s, data):
     typ = data.get("type")
     uid = s["id"]
@@ -3545,11 +3837,14 @@ async def handle_message(s, data):
         if scene not in SCENES:
             scene = "out"
         s.update(scene=scene, x=clamp_number(data.get("x"), 0, 6000), y=clamp_number(data.get("y"), 0, 4000), dir=valid_dir(data.get("dir")), hello=True)
+        s["snow_last"] = (s["x"], s["y"])
         peers = [peer_data(p) for p in active.values() if p is not s and p["hello"] and p["scene"] == scene and authorized(p)]
         execute("INSERT INTO mp_presence(user_id,last_seen,last_scene) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen,last_scene=excluded.last_scene", (uid, time.time(), scene))
         s["last_save"] = time.monotonic()
         await send(s["ws"], {"type": "welcome", "me": player_of(uid), "scene": scene, "peers": peers,
                              "blocks": blocked_ids(uid), "serverTime": now_iso()})
+        if scene in ("out", "story"):
+            await send(s["ws"], {"type": "snow.tracks", "snowing": snowing_now(), "steps": recent_snow_tracks()})
         await send(s["ws"], {"type": "task.state", **daily_state(uid)})
         await broadcast({"type": "peer.join", "peer": peer_data(s)}, [p for p in active.values() if p is not s and p["hello"] and p["scene"] == scene])
         await broadcast({"type": "presence", "userId": uid, "online": True}, [p for p in active.values() if p is not s and p["hello"]])
@@ -3561,15 +3856,150 @@ async def handle_message(s, data):
     # --- 森林冰火人（fbwg）：借大厅这条连接转发两只娃的快照，不另开端口 ---
     if typ == "fbwg.state":
         stamp = time.monotonic()
-        if stamp - s.get("fbwg_at", 0) < 0.06:
+        # 客户端约 60Hz 发帧，12ms 节流只挡重复堆积，不卡正常频率
+        if stamp - s.get("fbwg_at", 0) < 0.012:
             return
         s["fbwg_at"] = stamp
         payload = {"type": "fbwg.state", "from": uid}
-        for key in ("level", "t", "reset", "self", "gems", "door", "join", "mode"):
+        for key in ("level", "t", "reset", "self", "gems", "door", "join", "mode",
+                    "deaths", "boxes", "gates", "btns", "lev", "ss", "started",
+                    "snt", "seq", "echo"):
             if key in data:
                 payload[key] = data[key]
-        await broadcast(payload, [p for p in active.values()
-                                  if p is not s and p["hello"] and p["scene"] == s["scene"]])
+        # 快照只转给已配对的同伴：同场景的旁观者不再收，省带宽也省解析。
+        partner = (s.get("fbwg") or {}).get("busy") or 0
+        tp = active.get(partner) if partner else None
+        if tp and tp.get("hello") and tp.get("scene") == s["scene"] and tp["ws"].state.name == "OPEN":
+            await send(tp["ws"], payload)
+        return
+    if typ == "fbwg.ctl":
+        # 联机中的控制信令（重开申请/应答/取消），只允许配对的两个人互发
+        partner = (s.get("fbwg") or {}).get("busy") or 0
+        tp = active.get(partner) if partner else None
+        if not tp or not tp.get("hello") or tp.get("scene") != s["scene"]:
+            return
+        if (tp.get("fbwg") or {}).get("busy") != uid:
+            return
+        payload = {"type": "fbwg.ctl", "from": uid}
+        for key in ("act", "rid", "level", "ok"):
+            if key in data:
+                payload[key] = data[key]
+        await send(tp["ws"], payload)
+        return
+    # --- 森林冰火人联机匹配：在线名单 / 邀请 / 同意拒绝 / 离开 ---
+    if typ == "fbwg.presence":
+        stamp = time.monotonic()
+        if stamp - s.get("fbwg_pres_at", 0) < 0.15:
+            return
+        s["fbwg_pres_at"] = stamp
+        on = bool(data.get("on"))
+        try:
+            busy = int(data.get("busy") or 0)
+        except (TypeError, ValueError):
+            busy = 0
+        prev = (s.get("fbwg") or {}).get("busy") or 0
+        s["fbwg"] = {"on": on, "busy": busy if on and busy > 0 else 0}
+        # 关掉游戏 / 主动解绑时，通知正在联机的对方立刻回到单人
+        if not on and prev:
+            pp = active.get(prev)
+            if pp and pp.get("hello"):
+                try:
+                    await send(pp["ws"], {"type": "fbwg.leave", "from": uid,
+                                          "fromName": s["nickname"], "offline": True})
+                    if (pp.get("fbwg") or {}).get("busy") == uid:
+                        pp["fbwg"]["busy"] = 0
+                except Exception:
+                    pass
+        await fbwg_push_players(s["scene"])
+        return
+    if typ == "fbwg.list":
+        await send(s["ws"], {"type": "fbwg.players", "list": fbwg_players(s["scene"], uid)})
+        return
+    if typ == "fbwg.invite":
+        if not (s.get("fbwg") or {}).get("on"):
+            return
+        try:
+            target = int(data.get("to") or 0)
+        except (TypeError, ValueError):
+            return
+        if target <= 0 or target == uid:
+            return
+        tp = active.get(target)
+        if not tp or not tp.get("hello") or tp.get("scene") != s["scene"] or not authorized(tp):
+            await send(s["ws"], {"type": "fbwg.reply", "from": target, "fromName": "",
+                                 "ok": False, "offline": True})
+            return
+        tst = tp.get("fbwg") or {}
+        if not tst.get("on") or tst.get("busy"):
+            await send(s["ws"], {"type": "fbwg.reply", "from": target,
+                                 "fromName": tp["nickname"], "ok": False,
+                                 "offline": not tst.get("on"), "busy": bool(tst.get("busy"))})
+            return
+        await send(tp["ws"], {"type": "fbwg.invite", "from": uid, "fromName": s["nickname"]})
+        return
+    if typ == "fbwg.reply":
+        try:
+            target = int(data.get("to") or 0)
+        except (TypeError, ValueError):
+            return
+        ok = bool(data.get("ok"))
+        tp = active.get(target)
+        if tp and tp.get("hello") and tp.get("scene") == s["scene"] and authorized(tp):
+            try:
+                await send(tp["ws"], {"type": "fbwg.reply", "from": uid,
+                                      "fromName": s["nickname"], "ok": ok})
+            except Exception:
+                pass
+            if ok:
+                s["fbwg"] = {"on": True, "busy": target}
+                tp["fbwg"] = {"on": True, "busy": uid}
+        await fbwg_push_players(s["scene"])
+        return
+    if typ == "fbwg.leave":
+        try:
+            target = int(data.get("to") or 0)
+        except (TypeError, ValueError):
+            target = 0
+        tp = active.get(target)
+        if tp and tp.get("hello") and tp.get("scene") == s["scene"]:
+            try:
+                await send(tp["ws"], {"type": "fbwg.leave", "from": uid,
+                                      "fromName": s["nickname"]})
+            except Exception:
+                pass
+            if (tp.get("fbwg") or {}).get("busy") == uid:
+                tp["fbwg"]["busy"] = 0
+        if (s.get("fbwg") or {}).get("busy") == target:
+            s["fbwg"]["busy"] = 0
+        await fbwg_push_players(s["scene"])
+        return
+    # --- 森林冰火人八关全通成绩：单人/双人分榜，只留总用时与死亡数 ---
+    if typ == "fbwg.clear":
+        stamp = time.monotonic()
+        if stamp - s.get("fbwg_clear_at", 0) < 2.0:
+            return
+        s["fbwg_clear_at"] = stamp
+        try:
+            total = float(data.get("t"))
+        except (TypeError, ValueError):
+            return
+        if not 1.0 <= total <= 36000.0:
+            return
+        mode = "coop" if data.get("mode") == "coop" else "solo"
+        try:
+            deaths = max(0, min(int(data.get("deaths") or 0), 9999))
+        except (TypeError, ValueError):
+            deaths = 0
+        execute("INSERT INTO mp_fbwg_clear(user_id,mode,total,deaths,created_at) VALUES(?,?,?,?,?)",
+                (uid, mode, round(total, 1), deaths, time.time()))
+        # 每人每榜只留最好 20 条，表不会无限长
+        execute("DELETE FROM mp_fbwg_clear WHERE user_id=? AND mode=? AND id NOT IN "
+                "(SELECT id FROM mp_fbwg_clear WHERE user_id=? AND mode=? ORDER BY total ASC, id ASC LIMIT 20)",
+                (uid, mode, uid, mode))
+        await send(s["ws"], {"type": "fbwg.rank", **fbwg_rank(uid)})
+        return
+    if typ == "fbwg.rank":
+        await send(s["ws"], {"type": "fbwg.rank", **fbwg_rank(uid)})
         return
     if typ == "move":
         stamp = time.monotonic()
@@ -3584,20 +4014,27 @@ async def handle_message(s, data):
         if 0 < step < 800:
             s["run_moved"] += step
         s.update(x=x, y=y, dir=valid_dir(data.get("dir")), last_move=stamp)
+        steps = snow_steps_for_move(s, x, y)
         if stamp - s["last_save"] >= 10:
             execute("UPDATE mp_player SET last_scene=?,last_x=?,last_y=? WHERE user_id=?", (s["scene"], x, y, uid))
             s["last_save"] = stamp
         await broadcast({"type": "peer.move", "id": uid, "x": x, "y": y, "dir": s["dir"], "t": now_iso()}, [p for p in active.values() if p is not s and p["hello"] and p["scene"] == s["scene"] and abs(p["x"]-x) < 2400 and abs(p["y"]-y) < 1500])
+        if steps:
+            await broadcast({"type": "snow.steps", "steps": steps},
+                            [p for p in active.values() if p["hello"] and p["scene"] in ("out", "story")])
     elif typ == "scene.change":
         target = data.get("to")
         if target not in SCENES or target == s["scene"]:
             return
         await leave_scene(s, "scene")
         s.update(scene=target, x=clamp_number(data.get("x"), 0, 6000), y=clamp_number(data.get("y"), 0, 4000))
+        s["snow_last"] = (s["x"], s["y"])
         s["run_moved"] = 0.0      # 换场景不清位移，从食堂走到操场那一段就成了"预存"的一圈
         execute("UPDATE mp_presence SET last_seen=?,last_scene=? WHERE user_id=?", (time.time(), target, uid))
         execute("UPDATE mp_player SET last_scene=?,last_x=?,last_y=? WHERE user_id=?", (target, s["x"], s["y"], uid))
         await send(s["ws"], {"type": "scene.peers", "scene": target, "peers": [peer_data(p) for p in active.values() if p is not s and p["hello"] and p["scene"] == target and authorized(p)]})
+        if target in ("out", "story"):
+            await send(s["ws"], {"type": "snow.tracks", "snowing": snowing_now(), "steps": recent_snow_tracks()})
         await broadcast({"type": "peer.join", "peer": peer_data(s)}, [p for p in active.values() if p is not s and p["hello"] and p["scene"] == target])
     elif typ == "look.update":
         try:
@@ -3702,10 +4139,12 @@ async def handle_message(s, data):
             await send(active[other]["ws"], {"type": "chat.msg", **message_dict(msg)})
 
 
+# 校验朝向取值，非法时默认 “down”。
 def valid_dir(value):
     return value if value in ("up", "down", "left", "right") else "down"
 
 
+# 把输入转成有限数字并夹到 [minimum, maximum] 区间，非法输入返回 minimum。
 def clamp_number(value, minimum, maximum):
     try:
         number = float(value)
@@ -3716,6 +4155,7 @@ def clamp_number(value, minimum, maximum):
         return minimum
 
 
+# 取 WebSocket 连接的登录令牌：优先查询串 token（兼容旧前端），否则读同源 Cookie。
 def ws_token(ws):
     """优先用查询串里的 token（兼容旧前端），否则读同源 Cookie。
 
@@ -3734,6 +4174,7 @@ def ws_token(ws):
     return item.value if item else ""
 
 
+# WebSocket 连接入口：校验路径/令牌/封禁，注册在线会话并记录游玩开始，循环分发消息，断开时收尾（结束游玩记录、通知冰火人同伴、更新在线状态）。
 async def handle_ws(ws):
     path = urlsplit(ws.request.path)
     if path.path != "/mp":
@@ -3754,7 +4195,9 @@ async def handle_ws(ws):
     p = player_of(uid)
     s = {"id": uid, "token": token, "nickname": user["nickname"], "look": p["look"], "ws": ws, "hello": False, "scene": "out", "x": 0, "y": 0, "dir": "down", "last_move": 0, "last_ping": time.monotonic(),
          # 乐跑：run_moved 是服务端自己攒的位移，run_lap_at 是上一圈通过的时刻（monotonic）
-         "run_moved": 0.0, "run_lap_at": 0.0}
+         "run_moved": 0.0, "run_lap_at": 0.0,
+         # 森林冰火人联机状态：on=游戏面板打开，busy=正在联机的对方 uid
+         "fbwg": {"on": False, "busy": 0}}
     # 一段联机游玩的开始。断线时（下面 finally）补上 ended_at ⇒ 后台能算出"玩了多久、几点走的"。
     # 管理员只进后台、不连这条 WS，所以不会在日活里出现。
     play_id = None
@@ -3787,6 +4230,21 @@ async def handle_ws(ws):
             execute("UPDATE mp_play SET ended_at=? WHERE id=? AND ended_at IS NULL", (time.time(), play_id))
         if active.get(uid) is s:
             del active[uid]
+            # 冰火人：掉线/关页时告诉正在联机的对方，并刷新匹配名单
+            partner = (s.get("fbwg") or {}).get("busy") or 0
+            if partner and partner in active:
+                pp = active[partner]
+                try:
+                    await send(pp["ws"], {"type": "fbwg.leave", "from": uid,
+                                          "fromName": s.get("nickname", ""), "offline": True})
+                    if (pp.get("fbwg") or {}).get("busy") == uid:
+                        pp["fbwg"]["busy"] = 0
+                except Exception:
+                    pass
+            try:
+                await fbwg_push_players(s["scene"])
+            except Exception:
+                pass
             execute("INSERT INTO mp_presence(user_id,last_seen,last_scene) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET last_seen=excluded.last_seen,last_scene=excluded.last_scene", (uid, time.time(), s["scene"]))
             execute("UPDATE mp_player SET last_scene=?,last_x=?,last_y=? WHERE user_id=?", (s["scene"], s["x"], s["y"], uid))
             if s["hello"]:
@@ -3794,6 +4252,7 @@ async def handle_ws(ws):
                 await broadcast({"type": "presence", "userId": uid, "online": False, "lastSeen": now_iso()}, list(active.values()))
 
 
+# 心跳巡检循环：每 5 秒检查所有连接，令牌失效或被封的踢下线，超过 45 秒没心跳的按超时断开。
 async def sweep():
     while True:
         await asyncio.sleep(5)
@@ -3804,6 +4263,7 @@ async def sweep():
                 await s["ws"].close(4008, "心跳超时")
 
 
+# 服务总入口：初始化事件循环、启动 HTTP 与天气线程，做启动清理/种子数据，开鸭子循环并启动 WebSocket 服务。
 async def main():
     global event_loop
     event_loop = asyncio.get_running_loop()

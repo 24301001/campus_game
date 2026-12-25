@@ -210,3 +210,37 @@ def test_开关关掉就交回模型三选一(ag):
             if e["type"] == "meta"][-1]
     assert meta["tool"] != "findPastPapers"
     assert meta["routed_by"] != "rule"
+
+
+# ── 「凭一般知识出题」：必须由代码保证，不能交给模型 ─────────────────────
+def test_凭知识出题的判据(ag):
+    from backend.agent import wants_freeform_exercises as f
+    # 该命中的：明确说不要卷子 / 凭知识 / 直接出
+    for q in ["你凭一般知识给出两道同类型的练习题",
+              "凭你的知识出两道题",
+              "不用卷子，直接出两道练习题",
+              "没有卷子也行，你自己出两道题",
+              "随便出两道题练练"]:
+        assert f(q), q
+    # 不该命中的：问存量、正常解题、纯问概念
+    for q in ["高等数学有没有往年卷",
+              "这道题怎么做",
+              "洛必达法则的使用条件是什么",
+              "帮我讲讲特征值"]:
+        assert not f(q), q
+
+
+def test_凭知识出题不检索不挂引用(ag):
+    """这条路径的实现要求：tool=explainProblem、refs 为空、no_source=True。
+    没有 refs 是「无出处 · AI 记忆」牌子的唯一依据；挂上教材引用等于谎称有出处。"""
+    evts = list(ag.run("你凭一般知识给出两道同类型的练习题",
+                       history=[{"role": "user", "content": "再给我出两道"},
+                                {"role": "assistant", "content": "高等数学这门课我库里一张往年卷都没有"}],
+                       course="高等数学"))
+    meta = [e for e in evts if e["type"] == "meta"][-1]
+    done = [e for e in evts if e["type"] == "done"][-1]
+    assert meta["tool"] == "explainProblem", meta
+    assert done["refs"] == [], done.get("refs")
+    assert done.get("no_source") is True, done
+    say = "".join(e.get("text") or "" for e in evts if e["type"] == "token")
+    assert "两条路" not in say, "不许把上一轮那段话再复述一遍"

@@ -111,6 +111,11 @@
 
     /* ── 3. 邻近 + 提示：自带一条常驻 rAF ───────────────────────────── */
     var lastTip = null, mpRoot = null;
+    var enterButton = document.createElement("button");
+    enterButton.type = "button";
+    enterButton.textContent = "点击进入躲猫猫 · 或按 F";
+    enterButton.style.cssText = "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:60;display:none;padding:7px 12px;border:1px solid #ffd76e;border-radius:5px;background:rgba(22,29,38,.9);color:#ffd76e;font:700 13px system-ui,sans-serif;cursor:pointer";
+    document.body.appendChild(enterButton);
     function pulse() {
       var near = false;
       try {
@@ -119,6 +124,7 @@
       } catch (e) { near = false; }
       if (near !== out.near) {
         out.near = near;
+        enterButton.style.display = near ? "block" : "none";
         if (typeof ctrTipMsg === "function") {
           if (near) ctrTipMsg(BOARD.tip, 0.35);
           else if (CENTER.nearNpc && typeof ROOMS.yifu.npc !== "undefined") { /* 让位给学霸姐的气泡 */ }
@@ -164,6 +170,11 @@
       bindEsc(f);
       return true;
     }
+    enterButton.addEventListener("click", function () {
+      /* 剧情模式里不玩任何游戏：公告栏只当背景。 */
+      if (window.STORY_DARK) { if (typeof ctrTipMsg === "function") ctrTipMsg("现在没心思玩游戏", 2); return; }
+      if (out.near && !CENTER.plat) open(LOBBY_URL + "?v=" + Date.now(), "躲猫猫 · 房间大厅");
+    });
 
     function close() {
       if (typeof ctrClosePlatform === "function") ctrClosePlatform();
@@ -196,6 +207,7 @@
       if ((e.key || "").toLowerCase() !== "f") return;
       if (!out.near || CENTER.plat) return;
       e.preventDefault(); e.stopImmediatePropagation();
+      if (window.STORY_DARK) { if (typeof ctrTipMsg === "function") ctrTipMsg("现在没心思玩游戏", 2); return; }
       if (!open(LOBBY_URL + "?v=" + Date.now(), "躲猫猫 · 房间大厅")) return;
       out.lastLobby = Date.now();
     }, true);

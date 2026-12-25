@@ -116,6 +116,7 @@
      ⚠️ 用昵称而不是 token：token 每次登录都现发一张新的（服务端按 sha256 落一行），
         拿它当 key 会变成"每重登一次好感清零"。
      前缀留着冒号当标记：`load()` 靠它认出并清掉旧版那种没有账号段的行。 */
+  // 计算当前账号身份字符串：已登录用“mp:昵称”，未登录用“local:本地玩家id”
   function acct() {
     try {
       const tk = localStorage.getItem("mpToken"), nk = localStorage.getItem("mpNickname");
@@ -127,22 +128,27 @@
      所以夹一层 300ms 的缓存。换账号最慢 300ms 后被 acctWatch 发现，这期间不会有
      玩家动作落进账（摸有 2 秒冷却、喂有 6 秒），不会把点记到上一人的行上。 */
   let acctAt = 0, acctCache = "";
+  // 带 300ms 缓存的账号身份（每帧会被调用很多次，避免反复同步读 localStorage）
   function pid() {
     const now = Date.now();
     if (now - acctAt >= 300) { acctAt = now; acctCache = acct(); }
     return acctCache;
   }
+  // 生成“账号|猫id”的存档键
   function key(catId) { return pid() + "|" + catId; }
 
   /* "认识过哪几只"也搬进本模块的存档，按账号分一格：`codex["mp:pvtest01"].cat_daju = 1`。
      地图的 catCodexLoad / catCodexSee 在 install() 里被换成读这套实现的版本，
      所以全校园只有一份真值，不会图鉴说没认识、地图说认识了。 */
+  // 取某个账号的“认识过哪几只猫”表，没有就新建一张空表
   function codexOf(who) {
     load();
     if (!data.codex[who]) data.codex[who] = {};
     return data.codex[who];
   }
+  // 查询当前账号是否已经见过某只猫
   function seen(catId) { const C = codexOf(pid()); return !!(C && C[catId]); }
+  // 把某只猫记进当前账号的图鉴；首次记下返回 true，早已见过返回 false
   function see(catId) {
     const C = codexOf(pid());
     if (C[catId]) return false;                        // 这个账号早就见过
@@ -150,6 +156,7 @@
     return true;
   }
 
+  // 首次调用时从 localStorage 读入存档（只读一次），读失败则退回空账本
   function load() {
     if (loaded) return;
     loaded = true;
@@ -166,6 +173,7 @@
        · 无账号段的旧行（`pxxxx|cat_daju`）—— 身份改成账号级以后这些键再不会被读到。
      ⚠️ 只删**当前账号**的幽灵行：别人的行要留着，那正是"各账号各一份进度"的意义。
      ⚠️ 旧行不做迁移：把浏览器级的共享进度认给某一个人，等于换个姿势复现这个 bug。 */
+  // 清理存档里的无效行：没有账号前缀的旧行、当前账号下猫 id 不合法的幽灵行
   function prune() {
     try {
       const pfx = pid() + "|";
@@ -180,7 +188,9 @@
       if (purged) save();                                   // 不写回的话下次读还是那一堆
     } catch (e) {}
   }
+  // 把整本存档写回 localStorage（失败时静默忽略，不影响游戏）
   function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) {} }
+  // 取某只猫的好感/头饰/跟随/饱腹记录，没有就补一条默认记录；非法猫 id 返回 null
   function rec(catId) {
     load();
     /* ⚠️ 只给真猫建档：`can(id, "wear")` 这类参数写反的调用（把档位名当成了猫 id）
@@ -197,6 +207,7 @@
 
   /* 主脚本的"今天"是 `年-月-日`（月/日不补零），照抄它的口径 ——
      两套存储各判各的"今天"，早晚会出现"地图说喂过、图鉴说没喂过"这种对不上的账。 */
+  // 取“今天”的日期字符串，优先跟地图主脚本的作息钟保持同一口径
   function today() {
     try { return catNow().day; } catch (e) {}
     const d = new Date();
@@ -204,6 +215,7 @@
   }
   /* 跨天：把每只猫的当日额度、抚摸计数、饱腹一起归零。
      ⚠️ 整本一起清，不逐条比日期：账上可能留着别人/别的猫的行，那些不该占内存。 */
+  // 跨天后把每只猫的当日好感、抚摸次数、饱腹清零；确实跨了天返回 true
   function ensureDay() {
     load();
     const d = today();
@@ -218,6 +230,7 @@
     return true;
   }
   /* 读到此刻的饱腹（0…FULL_MAX，可为小数）。纯函数：不改 r、不写盘。 */
+  // 按时间差现算此刻的饱腹值（0~FULL_MAX），纯函数不改记录不写盘
   function fullness(r, now) {
     if (!r) return 0;
     const f = r.full || 0, t = r.fullAt || 0;
@@ -225,6 +238,7 @@
     return Math.max(0, Math.min(FULL_MAX, f - (now - t) / 60000 * FULL_DECAY_PER_MIN));
   }
   /* 只有"吃下去"这一件事需要落账：先把已经消化掉的扣掉，再加新的，时间戳重置。 */
+  // 喂一口落账：先扣掉已消化的部分，再加上一口并重置计时戳
   function eatFull(r, now) {
     r.full = Math.min(FULL_MAX, fullness(r, now) + FULL_FEED);
     r.fullAt = now;
@@ -234,21 +248,28 @@
         吃满那一刻的 100 过一秒就变成 99.8 —— 阈值再也够不着，玩家会看见
         "数值条画满了、喂下去却照样吃"。按"再加一份要不要溢出来"判，
         消化掉多少就得等多久，两头都对得上。 */
+  // 判断猫是否已经吃饱：再多喂一口就会溢出来
   function isStuffed(r, now) { return fullness(r, now) + FULL_FEED > FULL_MAX; }
+  // 算这只猫今天还剩多少好感额度
   function dayXpLeft(r) { return Math.max(0, DAY_XP_CAP - (r.dayXp || 0)); }
 
   /* 等级 = 累计三角数的反解：满足 xp ≥ L(L+1)/2 的最大 L。 */
+  // 由累计好感点数反推等级（三角数曲线）
   function levelOf(xp) { let lv = 0; while (xp >= (lv + 1) * (lv + 2) / 2) lv++; return lv; }
+  // 算升到 lv+1 级所需的累计好感点数
   function xpToNext(lv) { return (lv + 1) * (lv + 2) / 2; }   // 升到 lv+1 所需的累计 xp
 
   /* ---------------- 3. 事件总线 ---------------- */
 
   const hooks = { level: [], wear: [], follow: [], met: [] };
+  // 订阅事件（level/wear/follow/met），返回一个取消订阅的函数
   function on(name, fn) {
     if (!hooks[name] || typeof fn !== "function") return function () {};
     hooks[name].push(fn);
+    // 返回取消订阅的函数：把该回调从对应事件队列里摘掉
     return function () { const i = hooks[name].indexOf(fn); if (i >= 0) hooks[name].splice(i, 1); };
   }
+  // 触发某类事件，逐个调用订阅者并兜住回调里抛出的异常
   function emit(name, payload) {
     for (const fn of (hooks[name] || []).slice()) {
       try { fn(payload); } catch (e) { console.warn("[cat-dex] " + name + " 回调出错", e); }
@@ -257,8 +278,11 @@
 
   /* ---------------- 4. 查询与涨分 ---------------- */
 
+  // 查某只猫当前的好感等级
   function level(catId) { load(); const r = rec(catId); return r ? levelOf(r.xp) : 0; }
+  // 找下一档还没到达的解锁等级，已满级返回 null
   function nextMilestone(lv) { for (const n of MILESTONES) if (n > lv) return n; return null; }
+  // 判断某只猫是否满足某个解锁点（feed/approach/heart/follow/wear）
   function can(catId, kind) {
     const lv = level(catId), need = UNLOCK[kind];
     if (need === undefined) return { ok: true, level: lv, need: null };
@@ -269,6 +293,7 @@
         当天涨到 DAY_XP_CAP 就再也涨不动，不用每个入口各判一遍。
      返回值多两项：`got` = 实际到账的点数（可能被上限截短），
                   `capped` = 一下都没到账（今天的额度用完了）。 */
+  // 给某只猫加（或减）好感点数，受当日上限约束，返回升级情况与实际到账点数
   function addXp(catId, amount, reason) {
     load();
     const r = rec(catId);
@@ -290,6 +315,7 @@
     if (up.length) emit("level", { catId: catId, from: before, to: after, up: up, reason: reason || "" });
     return { level: after, up: up, got: n, capped: capped };
   }
+  // 给某只猫换头饰（需 15 级），写入存档、发事件并让详情面板刷新
   function setWear(catId, wearId) {
     load();
     if (level(catId) < UNLOCK.wear && wearId !== "none") return false;
@@ -310,6 +336,7 @@
        10 级以上 → 80（"很亲"档：跟着你走一段）    ← 需求"十级跟随"
      ⚠️ 只改读到的**副本**，不回写账本：地图每天一次的喂食奖励和惰性衰减照旧。 */
   const SCORE_FLOOR = [[10, 80], [5, 60], [0, 40]];
+  // 按好感等级算出地图耐受度分数要抬到的下限
   function scoreFloor(catId) {
     const lv = level(catId);
     for (const [need, score] of SCORE_FLOOR) if (lv >= need) return score;
@@ -319,9 +346,11 @@
   /* 提示统一借地图那颗气泡（同屏只有一条，不必新增 DOM）。
      ⚠️ setTimeout(…,0) 不是洁癖：轮盘在 `catFedToday()` 之后紧跟着一句自己的
         "它今天已经吃过了"，而 guideToast 是覆盖式的 —— 不排到后面就被它盖掉。 */
+  // 借地图的气泡弹一句世界内提示（延后到本回合末尾，免得被别的提示盖掉）
   function say(text) {
     setTimeout(function () { try { if (typeof guideToast === "function") guideToast(text); } catch (e) {} }, 0);
   }
+  // 升级后弹一句解锁提示：只报新解锁的动作、不报数字
   function milestoneNote(catId, up) {
     /* ⚠️ 这条气泡是**世界内**反馈，主脚本 §（交互.md 六）给它立的规矩是"只有动作、
        没有数字"，连档位名都不许出现。所以解锁提示只说它新做的事，等级和进度条留给
@@ -333,6 +362,7 @@
   }
 
   const patch = {};
+  // 把地图引擎的顶层函数换成包装版本：先存原函数，再用 make(原函数) 生成新函数
   function wrapFn(name, make) {
     if (typeof window[name] !== "function") return false;
     patch[name] = window[name];
@@ -341,6 +371,7 @@
   }
 
   /* --- 5.1 摸：任何等级都能摸（0 级就是靠这一下开启记录） --- */
+  // 抚摸一只猫：过次数与冷却闸门后加好感、让它蹭过来、按等级冒爱心
   function doPet(c) {
     if (!c) return false;
     const id = c.cfg.id, r = rec(id), now = Date.now();
@@ -361,6 +392,7 @@
   }
 
   /* --- 5.2 喂：1 级起 --- */
+  // 返回此刻不能喂这只猫的原因文案，能喂则返回空字符串
   function feedBlockReason(c) {
     if (!c) return "";
     const r = rec(c.cfg.id), now = Date.now();
@@ -370,6 +402,7 @@
     if (now - (r.feedAt || 0) < FEED_CD_MS) return "它刚吃过，等一会儿再喂";
     return "";
   }
+  // 喂一只猫：先查阻断原因，记饱腹、调地图原喂食逻辑、加好感并给反馈
   function doFeed(c) {
     if (!c) return "none";
     const id = c.cfg.id, r = rec(id);
@@ -392,6 +425,7 @@
   /* --- 5.3 头饰烘进精灵 --- */
   /* 主脚本 75 段 buildCat 的头位是**按姿态算**的（呼吸 / 低头吃 / 扑跳都会挪 1~4 行），
      照它那两个式子重算一遍，帽子才不会在"吃食低头"那几帧甩在半空。 */
+  // 算出某一帧猫头中心与头顶所在的行号，头饰按这个坐标贴上去
   function headAnchor(dir, act, frame) {
     let acts = null;
     try { acts = CAT_ACTS; } catch (e) {}
@@ -447,7 +481,9 @@
       [-2, -1, 4, 1, "#c8931f"], [-2, -2, 1, 1, "#ffd76e"], [0, -2, 1, 1, "#ffd76e"], [1, -3, 1, 2, "#ffd76e"]
     ] }
   ];
+  // 头饰 id 转中文名
   function wearName(id) { for (const w of WEARS) if (w.id === id) return w.name; return "不戴"; }
+  // 取头饰的像素部件数组（没有或“不戴”就返回空数组）
   function wearArt(id) { for (const w of WEARS) if (w.id === id) return w.art; return []; }
 
   const _wearCache = Object.create(null);
@@ -462,6 +498,7 @@
      ⚠️ 垫在顶上而不是底下：落笔点是 `dy = y - ay`（行号从图**顶**往下数），
         所以顶部多几行必须把 `ay` 一起抬高同样行数，脚点才不漂 —— 见 tick() 里那条。 */
   const WEAR_PAD = 4;
+  // 在图片顶部垫 n 行透明（给头饰留出绘制空间），并记下垫了几行
   function padTop(src, n) {
     if (!n) return src;
     const out = mkCanvas(src.width, src.height + n);
@@ -470,6 +507,7 @@
     return out;
   }
 
+  // 把基础猫图戴上指定头饰，生成带描边的成品图并按参数缓存
   function dressSprite(base, catId, dir, act, frame, wearId) {
     const art = wearArt(wearId);
     if (!art.length) return base;                       // 不戴 ⇒ 直接返回引擎那张缓存图，零开销
@@ -488,6 +526,7 @@
   }
   /* 试戴预览：绕开存档，直接拿引擎原图 + 指定部件现烘一张。
      ⚠️ "不戴"也要垫同样的留白 —— 否则同一格试戴图里戴饰的猫会比不戴的矮一截。 */
+  // 试戴预览：不看存档，现烘一张指定头饰的猫图并放大
   function wearPreview(catId, wearId, act, dir, frame, scale) {
     const src = patch.catSprite ? patch.catSprite.call(null, catId, act, dir, frame) : catSprite(catId, act, dir, frame);
     const dressed = dressSprite(src, catId, dir, act || "idle", frame || 0, wearId);
@@ -495,10 +534,12 @@
   }
   /* 图鉴格 / 姿态条用的图：走**已挂钩**的 catSprite（戴了饰就带饰），
      再统一补到同样的行高，保证一排水印大小一致。 */
+  // 取面板用的猫图（走已挂钩的 catSprite），并补齐与戴饰图相同的行高
   function panelSprite(catId, act, dir, frame) {
     const img = catSprite(catId, act, dir, frame);
     return img && !img.__cdxPad ? padTop(img, WEAR_PAD) : img;
   }
+  // 把画布按整数倍最近邻放大，保持像素风不糊
   function scaleUp(src, scale) {
     const c = mkCanvas(src.width * scale, src.height * scale);
     const g = c.getContext("2d");
@@ -520,6 +561,7 @@
   const _heartSpr = Object.create(null);
   const _hearts = [];
   const MAX_HEARTS = 24;
+  // 按尺寸档位生成（并缓存）一颗像素爱心画布
   function heartCanvas(f) {
     if (_heartSpr[f.w]) return _heartSpr[f.w];
     const c = mkCanvas(f.w, f.h), g = c.getContext("2d");
@@ -537,6 +579,7 @@
     _heartSpr[f.w] = c;
     return c;
   }
+  // 在猫头顶附近撒出 4 颗上浮的爱心粒子
   function burst(c) {
     if (!c) return;
     let hx = c.x, hy = c.y - 12;
@@ -561,10 +604,13 @@
 
   /* ---------------- 7. 跟随（10 级） ---------------- */
 
+  // 从地图引擎取某只猫的运行时对象，取不到返回 null
   function agent(catId) { try { return CAT_BY_ID[catId] || null; } catch (e) { return null; } }
+  // 判断这只猫当前是否处于跟随状态
   function isFollowed(c) { try { return !!(c && c.cfg && rec(c.cfg.id).follow); } catch (e) { return false; } }
 
   /* 一次只让一只猫跟 —— 四只全贴上来的话，画面变成遛猫大队，而且需求说的是"让猫咪跟随自己"。 */
+  // 让某只猫跟随玩家（需 10 级）；同一时刻只允许一只猫跟随
   function setFollow(catId) {
     load();
     /* ⚠️ 先验目标再清场：反过来的话 `setFollow(一只不够格的猫)` 会把**当前**那只跟丢，
@@ -585,6 +631,7 @@
     say(catName(catId) + "跟上了你");
     return true;
   }
+  // 取消某只猫的跟随，让它回到自己的领地
   function stopFollow(catId) {
     load();
     const r = rec(catId);
@@ -595,6 +642,7 @@
     say(catName(catId) + "回了老地方");
     return true;
   }
+  // 找出当前正在跟随的猫 id，没有则返回 null
   function followOf() {
     load();
     try { for (const id in CAT_BY_ID) if (rec(id).follow) return id; } catch (e) {}
@@ -602,6 +650,7 @@
   }
   /* 关掉跟随就把它挪回自己的领地：领地绳圈还挂在原地，不挪的话它出圈之后每一步都被
      catKeepIn 顶回来 = 永久钉死在墙边动不了。 */
+  // 把猫放回领地原点并清掉移动目标，避免被领地绳圈钉在边界
   function releaseHome(c) {
     if (!c) return;
     c.comeTo = null;
@@ -609,6 +658,7 @@
       c.x = c.spot.x; c.y = c.spot.y; c.lastX = c.x; c.lastY = c.y; c.wpi = 0; c.stuck = 0;
     } catch (e) {}
   }
+  // 每帧驱动跟随中的猫朝玩家脚边走（玩家进楼或猫正在做事时让路）
   function followTick() {
     let ids;
     try { ids = Object.keys(CAT_BY_ID); } catch (e) { return; }
@@ -645,6 +695,7 @@
      8 个像素，读不出"走过来"。所以走主脚本自己那套 comeTo：它按领地绳圈夹目标点，
      猫会走到领地边缘停下，绝不因为追玩家而出圈（验收「猫始终在 radius 内」照旧成立）。
      跟随中、午睡中、玩家进楼时都不触发 —— 前两者各有自己的表现，后者猫在原地等。 */
+  // 每帧检查 5 级以上的猫是否该主动靠近玩家蹭一会儿（带间隔冷却）
   function approachTick() {
     let ids;
     try { ids = Object.keys(CAT_BY_ID); } catch (e) { return; }
@@ -673,16 +724,21 @@
   const HOTKEY = { q: "pet", r: "feed" };
   let tip = null, _tipTxt = undefined, _tipX = -1e9, _tipY = -1e9;
 
+  // 取玩家此刻伸手可及的猫（复用地图的 catTarget）
   function reachCat() { try { return typeof catTarget === "function" ? catTarget() : null; } catch (e) { return null; } }
+  // 判断猫宠轮盘是否正打开着
   function wheelOpen() { try { return !!(window._wheelOpen && window._wheelOpen()); } catch (e) { return false; } }
+  // 判断登录门或联机登录遮罩是否开着
   function gateUp() {
     const lg = document.getElementById("login");
     if (lg && !lg.hidden) return true;
     const au = document.getElementById("mpAuthShade");
     return !!(au && !au.hidden);
   }
+  // 判断玩家是否在室内/小游戏房间里
   function inRoom() { try { return document.body.classList.contains("ctr-on"); } catch (e) { return false; } }
 
+  // 懒创建键位提示气泡元素，插在根节点最前面（层序压在按钮和弹窗之下）
   function tipEl() {
     if (tip) return tip;
     if (!root) return null;
@@ -694,6 +750,7 @@
 
   /* 世界 → 屏幕。全项目没有现成的换算函数（那套内联在 render() 里），
      照 §7.5.16 门口那颗的式子抄一份，含"画布居中后剩下的边距"那一项。 */
+  // 把世界坐标换算成屏幕坐标（含画布居中后剩下的边距）
   function worldToScreen(wx, wy) {
     let VW, VH, z, cm;
     try { VW = VIEW_W; VH = VIEW_H; z = zoom; cm = cam; } catch (e) { return null; }
@@ -709,12 +766,14 @@
 
   /* 只报此刻真按得动的键：0 级喂不动（需求那道门槛），就不写 R。
      ⚠️ 一个数字都不许出现 —— 交互.md §六"只有动作、没有数字"对这颗气泡同样成立。 */
+  // 组装键位提示文案：只列出此刻真按得动的键
   function tipText(c) {
     let s = "<b>Q</b> 抚摸";
     if (level(c.cfg.id) >= UNLOCK.feed) s += " · <b>R</b> 喂食";
     return s + " · <b>G</b> 更多";
   }
 
+  // 每帧把键位气泡挪到可及猫咪的头顶上方，猫不在视野内就隐藏
   function tipTick() {
     const t = tipEl();
     if (!t) return;
@@ -740,9 +799,11 @@
   }
 
   /* 轮盘里那两格也补上键位：气泡说"Q 摸 R 喂"，点开轮盘却看不到，等于自相矛盾。 */
+  // 给轮盘扇区补上 Q/R 键位角标
   function badgeWheel() {
     const svg = document.querySelector("#wheel svg");
     if (!svg || svg.querySelector(".cdx-wk")) return;
+    // 在轮盘 SVG 指定位置插一个键位文字
     const put = function (x, y, ch) {
       const n = document.createElementNS("http://www.w3.org/2000/svg", "text");
       n.setAttribute("class", "cdx-wk");
@@ -755,7 +816,9 @@
     put(163, 123, "R");   // 右扇区「喂」
   }
 
+  // 绑定全局 Q/R 快捷键：输入框聚焦、开面板、进房间时都不响应
   function bindHotkeys() {
+    // 键盘按下时把 Q/R 转给轮盘执行对应动作（摸/喂）
     window.addEventListener("keydown", function (e) {
       /* 三道早退照轮盘自己那段：输入法组字中、keyCode 229、焦点在输入框里
          （联机聊天框打着 "q" 不该把猫摸一把）。 */
@@ -780,6 +843,7 @@
      localStorage 里那两把钥匙。不盯住它的话，刚注销的人下一秒还在看上一人的图鉴，
      上一人领的那只猫也还贴在脚边。 */
   let lastAcct = "", lastFollowId = null;
+  // 每帧检查账号是否切换；切了就放旧猫回领地、重画已打开的面板
   function acctWatch() {
     const a = pid();
     if (a === lastAcct) return;
@@ -795,6 +859,7 @@
   }
 
   let lastNow = 0;
+  // 每帧心跳：推进爱心动画、跨天与换号检测、跟随/靠近逻辑、键位气泡跟随
   function tick(list) {
     const now = performance.now();
     let dt = (now - lastNow) / 1000;
@@ -831,6 +896,7 @@
   /* ---------------- 9. 图鉴面板 ---------------- */
 
   let root = null, btn = null, shade = null, grid = null, detail = null, countEl = null, current = null;
+  // 小工具：按标签名创建一个元素，可带类名和 innerHTML
   const el = function (tag, cls, html) {
     const n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -838,17 +904,22 @@
     return n;
   };
 
+  // 取猫的中文名，取不到就退回 id
   function catName(catId) {
     try { return CAT_BY_ID[catId].cfg.name; } catch (e) { return catId; }
   }
+  // 领地 key 转中文地名
   function spotLabel(k) { return SPOT_LABEL[k] || k; }
+  // 拼出猫的常出没地文案（领地名 + 校园分区名）
   function homeOf(catId) {
     try {
+      // 在猫清单里按 id 找到这只猫的配置
       const cfg = CAT_AGENTS.filter(function (a) { return a.id === catId; })[0];
       const zone = CAT_SPOTS[cfg.home] ? CAT_SPOTS[cfg.home].zone : "";
       return spotLabel(cfg.home) + (zone ? "（" + zone + "一带）" : "");
     } catch (e) { return "校园里的某处"; }
   }
+  // 算某只猫此刻按作息表在哪、是否在午睡
   function nowWhere(catId) {
     try {
       const c = agent(catId);
@@ -856,8 +927,10 @@
       return slot ? spotLabel(slot.at) + (slot.nap ? " · 午睡中" : "") : "——";
     } catch (e) { return "——"; }
   }
+  // 取某只猫的作息表（时间段 + 中文地点 + 是否午睡）
   function scheduleOf(catId) {
     try {
+      // 逐条把作息地点 key 翻成中文地名
       return CAT_SCHED[catId].map(function (s) {
         return { from: s.from, to: s.to, at: spotLabel(s.at), nap: !!s.nap };
       });
@@ -866,8 +939,10 @@
   /* 认不认识 = **这个账号**见没见过它（身份口径见 §2.0）。
      以前这行直接读地图的 catCodexLoad()，那本账挂在浏览器级 localStorage 上，
      换个登录号进来四只全是亮的 —— 图鉴就没悬念可言了。 */
+  // 判断当前账号是否认识过这只猫（决定图鉴里是否去灰）
   function met(catId) { try { return seen(catId); } catch (e) { return false; } }
 
+  // 汇总全部猫咪的图鉴数据（等级、好感、头饰、跟随、作息、饱腹、当日额度）
   function cats() {
     load();
     try { ensureDay(); } catch (e) {}
@@ -892,14 +967,17 @@
     } catch (e) { console.warn("[cat-dex] 猫清单读不到（地图的猫宠引擎没加载？）", e); }
     return out;
   }
+  // 取单只猫的图鉴数据，找不到返回 null
   function cat(catId) { for (const c of cats()) if (c.id === catId) return c; return null; }
 
+  // 刷新面板标题上的“已认识 x/y”计数
   function updateBadge() {
     if (!countEl) return;
     const list = cats(), lit = list.filter(function (c) { return c.met; }).length;
     countEl.textContent = "已认识 " + lit + "/" + list.length;
   }
 
+  // 重画图鉴卡片网格（未遇见的猫压成灰影、名字显示问号）
   function renderGrid() {
     grid.textContent = "";
     for (const c of cats()) {
@@ -915,19 +993,23 @@
       line.appendChild(el("i", "", "好感 " + c.level + " 级" + (c.breed ? " · " + c.breed : "")));
       card.appendChild(line);
       if (c.follow) card.appendChild(el("em", "cdx-flag", "跟随中"));
+      // 点卡片进入这只猫的详情
       card.addEventListener("click", function () { openDetail(c.id); });
       grid.appendChild(card);
     }
     updateBadge();
   }
 
+  // 打开某只猫的详情区并高亮对应卡片
   function openDetail(catId) { current = catId; detail.hidden = false; renderGrid(); renderDetail(); }
+  // 关闭详情区、销毁 3D 预览并取消卡片高亮
   function closeDetail() { current = null; clear3d(); detail.hidden = true; renderGrid(); }
 
   /* 3D 预览的查看器（cat-dex/cat-3d.js）。面板每重建一次就换一只猫，
      ⚠️ 必须显式 destroy：光把 DOM 从 detail 里清掉，自转的 rAF 和 ResizeObserver
         还会挂着，连开四只猫就是四个看不见的循环在背后转。 */
   let viewer3d = null;
+  // 销毁当前 3D 预览查看器，释放自转动画循环与尺寸监听
   function clear3d() {
     if (!viewer3d) return;
     try { viewer3d.destroy(); } catch (e) {}
@@ -935,6 +1017,7 @@
   }
 
   /* 一条数值条。`frac` 取 0…1，超出自动夹住。 */
+  // 画一条百分比进度条（frac 取 0~1，超出自动夹住，可附加修饰类名）
   function barOf(frac, cls) {
     const bar = el("div", "cdx-bar" + (cls ? " " + cls : "")), fill = el("i");
     fill.style.width = Math.max(0, Math.min(100, Math.round((frac || 0) * 100))) + "%";
@@ -942,6 +1025,7 @@
     return bar;
   }
 
+  // 渲染某只猫的详情面板：3D 预览、四格姿态、基本信息、好感/饱腹/当日额度、跟随与头饰操作
   function renderDetail() {
     if (!current) return;
     const c = cat(current);
@@ -958,6 +1042,7 @@
       catch (e) { viewer3d = null; stage.remove(); }
     }
 
+
     const head = el("div", "cdx-h1");
     head.appendChild(el("b", "", c.met ? c.name : "？？？"));
     head.appendChild(el("span", "cdx-tag", c.breed + " · " + c.personality));
@@ -968,6 +1053,7 @@
     /* 2D 四连拍：站 / 走 / 蹭 / 睡 —— 上面那只 3D 是待机姿势，
        这一排才是"它会做什么"，两边不重复。 */
     const hero = el("div", "cdx-hero");
+    // 四格姿态图：站 / 走 / 蹭 / 睡，每格一张放大图加名称
     [["idle", "站"], ["walk", "走"], ["rub", "蹭"], ["sleep", "睡"]].forEach(function (p) {
       const cell = el("div", "cdx-hero-cell");
       cell.appendChild(scaleUp(panelSprite(c.id, p[0], p[0] === "walk" ? "right" : "down", p[0] === "walk" ? 1 : 0), 4));
@@ -977,6 +1063,7 @@
     detail.appendChild(hero);
 
     const rows = el("dl", "cdx-rows");
+    // 往信息表里加一行“标题 + 内容”
     const row = function (k, v) { rows.appendChild(el("dt", "", k)); rows.appendChild(el("dd", "", v)); };
     /* ⚠️ 未遇见时连"在哪儿"一起藏：作息那几行本来就带着地名，只挡「常出没地」
        这一格等于没挡 —— 同一张面板里自己漏自己。时段照给（几点该来蹲是玩法的一部分），
@@ -1028,6 +1115,7 @@
     const fBtn = el("button", "cdx-btn" + (c.follow ? " cdx-act" : ""), c.follow ? "让它停下" : "让它跟着我");
     fBtn.type = "button";
     if (c.level < UNLOCK.follow) { fBtn.disabled = true; fBtn.title = "好感 " + UNLOCK.follow + " 级解锁"; }
+    // 点按钮切换跟随状态并重画面板
     fBtn.addEventListener("click", function () {
       if (c.follow) stopFollow(current); else setFollow(current);
       renderGrid(); renderDetail();
@@ -1044,6 +1132,7 @@
         b.type = "button";
         b.appendChild(wearPreview(c.id, w.id, "idle", "down", 0, 3));
         b.appendChild(el("span", "", w.name));
+        // 点头饰按钮即换装
         b.addEventListener("click", function () { setWear(c.id, w.id); });
         box.appendChild(b);
       }
@@ -1053,6 +1142,7 @@
     }
   }
 
+  // 搭建图鉴的整套 DOM：入口按钮、遮罩、面板、标题栏、网格与详情容器，并绑定 Esc 关闭
   function buildUI() {
     const host = document.getElementById("mpRoot") || document.body;
     root = el("div"); root.id = "catDexRoot";
@@ -1079,9 +1169,11 @@
     detail = el("div", "cdx-detail"); detail.hidden = true; panel.appendChild(detail);
     panel.appendChild(el("div", "cdx-foot", "走近猫按 Q 抚摸 / R 喂食，按 G 开轮盘还有叫它、逗它 —— 好感就是这么攒的"));
     shade.appendChild(panel);
+    // 点遮罩空白处关闭面板（点面板内部不关）
     shade.addEventListener("click", function (e) { if (e.target === shade) closePanel(); });
     root.appendChild(shade);
 
+    // 面板打开时按 Esc：有详情先关详情，否则关整张面板
     window.addEventListener("keydown", function (e) {
       if (shade.hidden) return;
       if ((e.key || "") !== "Escape") return;
@@ -1089,19 +1181,26 @@
     });
   }
 
+  // 图鉴面板是否正打开着
   function isOpen() { return !!shade && !shade.hidden; }
+  // 打开图鉴面板，可选直接进入某只猫的详情
   function openPanel(catId) { renderGrid(); shade.hidden = false; if (catId) openDetail(catId); }
+  // 关闭图鉴面板，顺手收起详情区
   function closePanel() { shade.hidden = true; if (current) closeDetail(); }
+  // 切换图鉴面板的开关状态
   function togglePanel() { isOpen() ? closePanel() : openPanel(); }
 
   /* ---------------- 10. 装钩子 + 导出 ---------------- */
 
+  // 模块入口：搭 UI、绑快捷键、把地图引擎函数逐个换成带等级的版本，并导出 window.MPCatDex
   function install() {
     buildUI();
     badgeWheel();
     bindHotkeys();
 
+    // 挂钩 catMemo：读好感分数时按等级给它压一个下限（只改副本不回写账本）
     wrapFn("catMemo", function (orig) {
+      // 被替换后的 catMemo：返回不低于等级下限的猫情记录副本
       return function (catId) {
         const m = orig.call(null, catId);
         const floor = scoreFloor(catId);
@@ -1112,9 +1211,13 @@
         return copy;
       };
     });
+    // 挂钩 catPet：抚摸改走本模块的 doPet
     wrapFn("catPet", function () { return doPet; });
+    // 挂钩 catFeed：喂食改走本模块的 doFeed
     wrapFn("catFeed", function () { return doFeed; });
+    // 挂钩 catFedToday：轮盘问“今天还能喂吗”时按本模块的等级/饱腹/冷却回答
     wrapFn("catFedToday", function () {
+      // 被替换后的 catFedToday：不能喂就弹一句原因并返回 true（让轮盘跳过喂食）
       return function (c) {
         const why = feedBlockReason(c);
         if (why) say(why);
@@ -1123,16 +1226,22 @@
     });
     /* 跟随要把绳子松开：猫跟着玩家跨过半张校园时，领地圆和"出圈就撤回那一步"
        会把它钉在边界上，看着就像"它不肯跟我走"。 */
+    // 挂钩 catLeash：跟随中的猫不受领地绳圈约束
     wrapFn("catLeash", function (orig) {
+      // 被替换后的 catLeash：跟随中直接放行目标点，否则走原逻辑
       return function (c, tx, ty) { return isFollowed(c) ? { x: tx, y: ty } : orig.call(null, c, tx, ty); };
     });
+    // 挂钩 catKeepIn：跟随中的猫不强制拉回领地
     wrapFn("catKeepIn", function (orig) {
+      // 被替换后的 catKeepIn：跟随中直接放行，否则走原逻辑
       return function (c) {
         if (isFollowed(c)) { c.lastX = c.x; c.lastY = c.y; return true; }
         return orig.call(null, c);
       };
     });
+    // 挂钩 catSprite：取猫图时按存档头饰现烘一张戴上饰品的图
     wrapFn("catSprite", function (orig) {
+      // 被替换后的 catSprite：没戴头饰返回原图，戴了就叠加头饰
       return function (catId, act, dir, frame) {
         const base = orig.call(null, catId, act, dir, frame);
         let wearId = "none";
@@ -1145,14 +1254,18 @@
        地图里读它的只有一条链：走近 160px 时 `catCodexSee(id)` 返回 true 就弹
        「图鉴点亮：xxx」。这两个函数都是顶层 function 声明 ⇒ 换得掉，也不用改地图一行。
        返回 false 就不弹，所以第二次贴近同一只猫不会刷屏，这个语义照旧留着。 */
+    // 挂钩 catCodexLoad：把“认识过哪几只”整个换成账号级实现
     wrapFn("catCodexLoad", function () {
+      // 被替换后的 catCodexLoad：返回当前账号的已认识猫表
       return function () {
         const C = codexOf(pid()), out = {};
         for (const id in C) out[id] = C[id];
         return out;
       };
     });
+    // 挂钩 catCodexSee：首次遇见某只猫时记进本账号的图鉴并刷新面板
     wrapFn("catCodexSee", function () {
+      // 被替换后的 catCodexSee：首次记下返回 true 并通知事件，已认识返回 false
       return function (catId) {
         const first = see(catId);
         /* 当场去灰：列表要重画；要是玩家正翻着这只的详情，名字和地点也得立刻补回来，
@@ -1165,7 +1278,9 @@
         return first;
       };
     });
+    // 挂钩 occlTick：把每帧心跳挂在地图清空 drawList 之后、落笔之前的这个钩子上
     wrapFn("occlTick", function (orig) {
+      // 被替换后的 occlTick：先跑本模块心跳（爱心入列），再调原函数
       return function (list, ox, oy, zoom) {
         tick(list);
         return orig.call(null, list, ox, oy, zoom);
@@ -1175,11 +1290,14 @@
     window.MPCatDex = {
       VERSION: VERSION,
       openPanel: openPanel, closePanel: closePanel, togglePanel: togglePanel, isOpen: isOpen,
+      // 对外接口：头饰清单，只给 id 和中文名
       cats: cats, cat: cat, wears: function () { return WEARS.map(function (w) { return { id: w.id, name: w.name }; }); },
       level: level, can: can, addXp: addXp, setWear: setWear,
       setFollow: setFollow, stopFollow: stopFollow, followOf: followOf,
       /* 饱腹与当日额度（0…FULL_MAX / 已用点数）：面板和验收脚本都读这两个。 */
+      // 对外接口：查某只猫此刻的饱腹读数（四舍五入）
       full: function (catId) { load(); const r = rec(catId); return r ? Math.round(fullness(r, Date.now())) : 0; },
+      // 对外接口：查某只猫今日好感/抚摸次数/饱腹/是否吃饱等一揽子数据
       daily: function (catId) {
         load(); const r = rec(catId);
         return r ? { xp: r.dayXp || 0, xpCap: DAY_XP_CAP, pets: r.dayPets || 0, petCap: DAY_PET_CAP,
@@ -1189,8 +1307,10 @@
       on: on,
       /* 当前账号身份（`mp:昵称` / `local:玩家id`）：排查"进度怎么串到别人号上"用的。
          顺手把 §2.0 那层 300ms 缓存作废，验收脚本改完 localStorage 再读要拿到新值。 */
+      // 对外接口：查当前账号身份字符串（作废缓存拿最新值）
       account: function () { acctAt = 0; return pid(); },
       /* 验收脚本用的只读快照（和项目里 _wheelOpen / _catwheel 那类自证出口同一口径）。 */
+      // 对外接口：返回整本好感记录的只读快照（验收脚本用）
       _state: function () { load(); return JSON.parse(JSON.stringify(data.rec)); }
     };
   }

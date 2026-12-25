@@ -1,13 +1,19 @@
 <!doctype html>
+<!-- 像素校园 · 16 号楼 · 学长宿舍：第三章「借一张卡」的 3D 场景页面（HUD + 剧情面板 + 内联容错脚本 + 模块入口）。 -->
 <html lang="zh-CN">
 <head>
+<!-- 基础元信息：UTF-8 编码与移动端视口（适配刘海屏） -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- 引入移动端共用样式（虚拟摇杆 / 触屏按钮） -->
 <link rel="stylesheet" href="/dorm3d/mobile.css?v=20261127-stick2">
+<!-- 页面标题 -->
 <title>像素校园 · 16 号楼 · 学长宿舍</title>
+<!-- 预加载 three.js、几何合并工具与场景主模块，提前开始下载解析 -->
 <link rel="modulepreload" href="/dorm3d/vendor/three.module.js">
 <link rel="modulepreload" href="/dorm3d/vendor/BufferGeometryUtils.js">
 <link rel="modulepreload" href="./main.js">
+<!-- 内联样式：画布铺满全屏；HUD 面板、toast、遮罩卡片、笔记本纸面、手机聊天界面、启动遮罩；学长宿舍隐藏序章背包/笔记本/手机/结局面板 -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101214;
                font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; color: #e9eef4; }
@@ -194,13 +200,18 @@
   body.story-dlg-on #hint, body.story-dlg-on #prompt, body.story-dlg-on #tip { opacity: 0; }
 </style>
 </head>
+<!-- 页面主体：HUD 叠加层、toast、开场/笔记本/手机/结局遮罩、启动遮罩与脚本入口 -->
 <body>
+<!-- HUD 叠加层：不接收鼠标事件的固定层（标题、时钟、背包、交互提示、操作提示、准星） -->
 <div id="hud">
+  <!-- 左上角：章节标题与副标题 -->
   <div id="title" class="panel">
     <b>像素校园 · 16 号楼 · 学长宿舍</b>
     <span>第三章 · 借一张卡</span>
   </div>
+  <!-- 右上角：剧情时钟面板（SVG 表盘 + 数字时间），由 main.js 的 updateClock 驱动 -->
   <div id="clock" class="panel">
+    <!-- 表盘：外圈、刻度、时针、分针与中心轴 -->
     <svg viewBox="0 0 100 100" class="clockFace" aria-hidden="true">
       <circle cx="50" cy="50" r="46" fill="rgba(10,16,24,.92)" stroke="rgba(150,185,220,.4)" stroke-width="2"/>
       <circle cx="50" cy="50" r="38" fill="none" stroke="rgba(150,185,220,.22)" stroke-width="7" stroke-dasharray="1.6 18.3"/>
@@ -210,6 +221,7 @@
     </svg>
     <div id="clockText">23:00</div>
   </div>
+  <!-- 左下角：手部栏 + 背包列表 + 翻看笔记本按钮（本场景被样式隐藏，逻辑保留） -->
   <div id="inventory" class="panel">
     <b>手上</b>
     <div id="handSlot" class="inv-slot">空手</div>
@@ -217,14 +229,20 @@
     <div id="bagList" class="inv-bag"></div>
     <button id="openBook" class="invBtn hidden">翻看笔记本</button>
   </div>
+  <!-- 中下方：交互提示条，显示「E + 动词」 -->
   <div id="prompt" class="panel"></div>
+  <!-- 底部操作提示条，指针锁定后隐藏 -->
   <div id="hint" class="panel">点击画面进入 · WASD 移动 · 鼠标环视 · 走近学长按 E 说话 · Shift 加速</div>
+  <!-- 右下角：性能提示（带 ?stats 时显示 draw call 统计） -->
   <div id="tip" class="panel">静止时不重绘，CPU 占用≈0</div>
+  <!-- 屏幕中心准星，指针锁定时显示 -->
   <div id="cross"></div>
 </div>
 
+<!-- 顶部吐司提示容器，由 main.js 的 toast() 控制显示与淡出 -->
 <div id="toast"></div>
 
+<!-- 开场卡片遮罩：场景就绪前按钮禁用，点击后关闭并进入游玩 -->
 <div id="intro" class="overlay">
   <div class="card">
     <div class="stamp">23:12 · 16 号楼 · 另一间宿舍</div>
@@ -235,6 +253,7 @@
   </div>
 </div>
 
+<!-- 笔记本遮罩：纸面页面、翻页条与页码缩略图（学长宿舍默认隐藏） -->
 <div id="notebook" class="overlay hidden">
   <div class="bookWrap">
     <div class="book" id="book">
@@ -255,6 +274,7 @@
   </div>
 </div>
 
+<!-- 手机聊天遮罩：班级群消息界面（学长宿舍默认隐藏） -->
 <div id="msg" class="overlay hidden">
   <div class="phoneWrap">
     <div class="phone">
@@ -279,6 +299,7 @@
   </div>
 </div>
 
+<!-- 结局面板遮罩：提示下一阶段去逸夫楼找卡 -->
 <div id="ending" class="overlay hidden">
   <div class="card">
     <div class="stamp">第三章 · 完</div>
@@ -290,11 +311,15 @@
   </div>
 </div>
 
+<!-- 启动遮罩：首帧渲染完成后由 main.js 添加 off 类淡出 -->
 <div id="boot"><div>正在搭宿舍…</div></div>
 
+<!-- 内联容错脚本：加载失败或超时时就地显示错误与环境诊断，并可点击刷新 -->
 <script>
+// 立即执行函数：隔离作用域，负责加载诊断与失败兜底。
 (function () {
   var failed = '';
+  // 生成环境诊断信息：是否支持 ES 模块、WebGL 版本和浏览器 UA。
   function diag() {
     var mod = ('noModule' in HTMLScriptElement.prototype) ? '支持' : '不支持';
     var gl = '异常';
@@ -304,6 +329,7 @@
     } catch (e) { }
     return '模块：' + mod + ' · ' + gl + '<br>浏览器：' + navigator.userAgent;
   }
+  // 加载失败兜底：只处理第一次失败，把开场按钮改成「点此刷新」，并在启动遮罩里显示错误与诊断信息。
   function fail(msg) {
     if (window.__dormReady || failed) return;
     failed = msg;
@@ -311,6 +337,7 @@
     if (b) {
       b.disabled = false;
       b.textContent = '加载失败 · 点此刷新';
+      // 点击按钮刷新页面。
       b.onclick = function () { location.reload(); };
     }
     var boot = document.getElementById('boot');
@@ -320,17 +347,22 @@
         + msg + '<br>' + diag() + '<br>请刷新页面；如果一直这样，把上面两行发给我</div>';
     }
   }
+  // 监听全局脚本错误，转换成加载失败提示。
   window.addEventListener('error', function (e) {
     fail('3D 加载出错：' + String((e && e.message) || '未知错误'));
   });
   /* 开始调查按钮在 __dormReady 之前是 disabled，点不动；
      15 秒还没就绪就变成「加载失败 · 点此刷新」 */
+  // 15 秒内仍未就绪则判定加载超时并提示失败。
   setTimeout(function () { fail('宿舍 3D 加载超时。'); }, 15000);
 })();
 </script>
 
+<!-- 剧情对话与 UI 组件（提供 window.StoryUI） -->
 <script src="/dorm3d/story-ui.js?v=20261127-story1"></script>
+<!-- 3D 场景主模块入口（three.js） -->
 <script type="module" src="./main.js?v=20261127-stick3"></script>
+<!-- 移动端虚拟摇杆与触屏按钮（defer 延迟执行） -->
 <script src="/dorm3d/mobile-controls.js?v=20261127-stick2" defer></script>
 </body>
 </html>

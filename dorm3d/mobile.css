@@ -1,31 +1,51 @@
+/* 宿舍手机摇杆层 #dormMobile：默认隐藏，仅窄屏/触屏显示；固定在屏幕底部，容器本身不接收触摸事件 */
 #dormMobile{display:none;position:fixed;inset:auto 0 0;z-index:11;pointer-events:none}
+/* 摇杆底座 #dormStick：左下角圆形轮盘，允许触摸且禁用浏览器默认手势，作为指针事件接收区 */
 #dormStick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:130px;height:130px;box-sizing:border-box;border:2px solid rgba(226,236,248,.85);border-radius:50%;background:radial-gradient(circle,rgba(29,46,66,.86) 0 39%,rgba(15,27,42,.74) 40% 100%);box-shadow:0 4px 18px rgba(0,0,0,.35),inset 0 0 0 12px rgba(197,214,236,.06);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+/* 摇杆中央的 ✦ 装饰提示符，不拦截触摸 */
 #dormStickGuide{position:absolute;inset:0;display:grid;place-items:center;color:rgba(226,235,248,.42);font:28px system-ui;pointer-events:none}
+/* 摇杆拇指球 #dormStickThumb：居中 52px 圆球，随手指拖动平移，松手回弹 */
 #dormStickThumb{position:absolute;left:50%;top:50%;width:52px;height:52px;box-sizing:border-box;margin:-26px;border:2px solid #d8e4f3;border-radius:50%;background:linear-gradient(145deg,#344d69,#1a2a3d);box-shadow:0 3px 10px rgba(0,0,0,.5);pointer-events:none;transition:transform .08s ease-out}
+/* 按住摇杆时拇指球变为金色，提示正在操作 */
 #dormStick.active #dormStickThumb{background:linear-gradient(145deg,#e8c778,#b98d3c);border-color:#fff1c7;transition:none}
+/* 右下角「互动」按钮 #dormInteract：点击触发当前交互 */
 #dormInteract{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(24px + env(safe-area-inset-bottom));min-width:84px;min-height:64px;border:1px solid #b8c9dd;border-radius:14px;background:rgba(20,32,48,.9);color:#f6f3e9;font:700 17px system-ui;pointer-events:auto;touch-action:manipulation;user-select:none}
+/* 「互动」按钮按下时的视觉反馈 */
 #dormInteract:active{background:#e4bd64;color:#192532}
+/* 以下样式仅在窄屏（≤700px）或触屏设备生效：整体压缩 HUD 并适配操作控件 */
 @media(max-width:700px),(pointer:coarse){
+  /* canvas 禁止默认触摸手势，避免拖动时页面滚动或缩放 */
   canvas{touch-action:none}
+  /* 显示手机摇杆层 */
   #dormMobile{display:block}
+  /* 标题面板缩到左上角并缩小字号 */
   #title{left:8px;top:calc(8px + env(safe-area-inset-top));padding:5px 8px;max-width:calc(100vw - 120px)}
   #title b{font-size:12px}#title span{font-size:10px}
+  /* 时钟面板缩到右上角，表盘与文字缩小 */
   #clock{right:8px;top:calc(8px + env(safe-area-inset-top));padding:4px 6px;gap:4px}
   #clock svg{width:35px;height:35px}#clockText{font-size:12px}
+  /* 物品栏移到标题下方，限制高度并可滚动，字号缩小 */
   #inventory{left:8px;top:calc(62px + env(safe-area-inset-top));bottom:auto;width:min(180px,48vw);max-height:28dvh;overflow:auto;padding:5px 7px}
   #inventory b{font-size:10px}#invList,#inventory .inv-slot,#inventory .inv-row{font-size:11px}
+  /* 交互提示条抬到摇杆上方，允许换行并居中 */
   #prompt{bottom:calc(160px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);box-sizing:border-box;white-space:normal;text-align:center}
+  /* 触屏下隐藏键鼠操作提示和性能提示 */
   #hint,#tip{display:none}
+  /* 全屏遮罩与弹层卡片：缩小内边距，限制高度可滚动 */
   .overlay{padding:10px;box-sizing:border-box}
   .card{max-height:88dvh;overflow:auto;padding:16px}
   .card h2{font-size:17px}.card p{font-size:13px}
+  /* 笔记本：整体限高滚动，书页按视口缩放并允许内容滚动 */
   .bookWrap{max-height:94dvh;overflow:auto;gap:8px}
   .book{width:min(86vw,440px);height:min(62dvh,580px);flex:none}
   .page{box-sizing:border-box;padding:32px 18px 28px 46px;overflow:auto}
   .pageBody{font-size:16px;line-height:24px}
+  /* 笔记本页码缩略按钮：横向可滚动，单个按钮至少 44px 便于点按 */
   #nbThumbs{width:min(90vw,440px);display:flex;overflow-x:auto;gap:5px;flex:none;padding-bottom:3px}
   #nbThumbs button{flex:0 0 44px;min-height:44px}
+  /* 笔记本底部按钮栏换行居中，各类按钮最小高度 44px 便于点按 */
   .bookBar{flex-wrap:wrap;justify-content:center;gap:6px}
   .bookBar button,.phoneWrap>button,.card button,.invBtn{min-height:44px}
+  /* 手机聊天界面：按视口缩放并限制高度 */
   .phone{box-sizing:border-box;width:min(88vw,340px);height:min(70dvh,620px)}
 }

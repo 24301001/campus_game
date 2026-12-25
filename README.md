@@ -1,27 +1,5 @@
 <div align="center">
 
-<p>
-<img src="assets/icons/python.svg" width="38" height="38" alt="Python" title="Python">
-<img src="assets/icons/javascript.svg" width="38" height="38" alt="JavaScript" title="JavaScript">
-<img src="assets/icons/html5.svg" width="38" height="38" alt="HTML5 Canvas" title="HTML5 Canvas">
-<img src="assets/icons/css3.svg" width="38" height="38" alt="CSS3" title="CSS3">
-<img src="assets/icons/sqlite.svg" width="38" height="38" alt="SQLite" title="SQLite">
-<img src="assets/icons/redis.svg" width="38" height="38" alt="Redis" title="Redis">
-<img src="assets/icons/nginx.svg" width="38" height="38" alt="Nginx" title="Nginx">
-<img src="assets/icons/socketdotio.svg" width="38" height="38" alt="WebSocket" title="WebSocket">
-<img src="assets/icons/threedotjs.svg" width="38" height="38" alt="Three.js" title="Three.js">
-<img src="assets/icons/docker.svg" width="38" height="38" alt="Docker" title="Docker">
-<img src="assets/crowdsec.svg" width="38" height="38" alt="CrowdSec" title="CrowdSec">
-<img src="assets/safeline.svg" width="38" height="38" alt="SafeLine" title="长亭雷池 SafeLine">
-</p>
-
-<sub>Python · JavaScript · HTML5 Canvas · CSS3 · SQLite · Redis · Nginx · WebSocket · Three.js · Docker · CrowdSec · SafeLine</sub>
-
-<p>
-<img src="assets/bjtu-logo.svg" alt="北京交通大学" height="84">
-<img src="assets/buaa-logo.svg" alt="北京航空航天大学" height="84">
-</p>
-
 # 像素校园 · Pixel Campus
 
 **北京交通大学 · 一砖一瓦用代码画出来的校园**
@@ -35,7 +13,7 @@
 
 </div>
 
-> https://bjtupixelcampus.online/ 我们项目已经上线。可以直接体验线上版！！！联机大厅请运行 [启动像素校园.bat](启动像素校园.bat)，打开 `http://localhost:3000/`。它使用下方的原地图 HTML；照片形象、统一登录和四个角色的本地接入说明见 [mp/README.md](mp/README.md)。
+> 联机大厅请运行 [启动像素校园.bat](启动像素校园.bat)，打开 `http://localhost:3000/`。它使用下方的原地图 HTML；照片形象、统一登录和四个角色的本地接入说明见 [mp/README.md](mp/README.md)。
 
 ![思源楼前，像素人物来回走动](assets/siyuan-walk.gif)
 

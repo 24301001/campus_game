@@ -2,9 +2,11 @@ import * as THREE from './three.module.js';
 
 // Each visible side is geometry, including the hair, face, sleeves and shoes.
 // The player's existing look recipe is shared with the map sprite.
+// 共用的单位球几何体（眼睛、发髻等椭球部件复用）与角度转弧度工具
 const unitSphere = new THREE.SphereGeometry(1, 16, 12);
 const radians = THREE.MathUtils.degToRad;
 
+// 生成带圆角的盒子几何体：把顶点夹到内盒再沿法线外推半径，并同步修正法线
 function roundedBox(width, height, depth, radius) {
   const geometry = new THREE.BoxGeometry(width, height, depth, 3, 3, 3);
   const positions = geometry.attributes.position;
@@ -28,10 +30,12 @@ function roundedBox(width, height, depth, radius) {
   return geometry;
 }
 
+// 创建无金属感的哑光标准材质
 function mat(color, roughness = .72) {
   return new THREE.MeshStandardMaterial({color, roughness, metalness: 0});
 }
 
+// 创建网格部件：套上纯色材质、设置位置、开启投影并挂到父节点
 function mesh(parent, geometry, color, x = 0, y = 0, z = 0) {
   const part = new THREE.Mesh(geometry, mat(color));
   part.position.set(x, y, z);
@@ -40,16 +44,19 @@ function mesh(parent, geometry, color, x = 0, y = 0, z = 0) {
   return part;
 }
 
+// 创建圆角方块部件：用 roundedBox 生成几何体并挂到父节点
 function block(parent, color, x, y, z, w, h, d, bevel = .025) {
   return mesh(parent, roundedBox(w, h, d, Math.min(bevel, w / 2, h / 2, d / 2)), color, x, y, z);
 }
 
+// 创建椭球部件：复用单位球几何体，通过缩放得到不同形状
 function orb(parent, color, x, y, z, sx, sy, sz) {
   const part = mesh(parent, unitSphere, color, x, y, z);
   part.scale.set(sx, sy, sz);
   return part;
 }
 
+// 把二维轮廓挤出成带倒角的棱柱部件
 function outlinedPrism(parent, color, outline, depth, bevel = .025) {
   const shape = new THREE.Shape();
   outline.forEach(([x, y], index) => index ? shape.lineTo(x, y) : shape.moveTo(x, y));
@@ -64,6 +71,7 @@ function outlinedPrism(parent, color, outline, depth, bevel = .025) {
 
 // Each horizontal ring has its own cheek, jaw and brow depth. Unlike a flat
 // extruded outline, this keeps a readable human profile at every rotation.
+// 生成由多层水平环拼成的头部模型，可按脸型（圆脸/默认）调整轮廓
 function sculptedHead(parent, color, faceShape) {
   const round = faceShape === 'round';
   const rings = round
@@ -100,12 +108,14 @@ function sculptedHead(parent, color, faceShape) {
   return mesh(parent, geometry, color);
 }
 
+// 用实例化网格一次性绘制大量小方块（像素风头发块），并按块设置明暗
 function voxelTiles(parent, color, tiles) {
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const material = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: .82});
   const instanced = new THREE.InstancedMesh(geometry, material, tiles.length);
   const transform = new THREE.Object3D();
   const base = new THREE.Color(color);
+  // 遍历每个头发方块，设置位置、缩放和按系数调暗的颜色
   tiles.forEach(([x, y, z, sx, sy, sz, factor], index) => {
     transform.position.set(x, y, z);
     transform.scale.set(sx, sy, sz);
@@ -120,15 +130,18 @@ function voxelTiles(parent, color, tiles) {
   return instanced;
 }
 
+// 把颜色按系数调亮或调暗，返回 CSS 颜色字符串
 function shade(color, factor) {
   return new THREE.Color(color).multiplyScalar(factor).getStyle();
 }
 
+// 用平滑曲线生成一条细管，用来画嘴巴、鼻子等线条细节
 function line(parent, color, points, radius = .009) {
   const curve = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)));
   return mesh(parent, new THREE.TubeGeometry(curve, 12, radius, 5, false), color);
 }
 
+// 根据外观配方（肤色、发型、衣服等）搭建整个 3D 角色，返回模型和各部件引用
 function buildAvatar(recipe) {
   const v = window.MPLook.norm(recipe);
   const model = new THREE.Group();
@@ -297,6 +310,7 @@ function buildAvatar(recipe) {
   return refs;
 }
 
+// 在指定舞台元素里挂载 3D 头像：创建渲染器、场景、灯光和相机，启动动画并返回控制接口
 export function mount(stage, recipe) {
   const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true, powerPreference: 'low-power'});
   renderer.setClearColor(0x000000, 0);
@@ -322,6 +336,7 @@ export function mount(stage, recipe) {
   let figure = buildAvatar(recipe);
   orbit.add(figure.model);
   let yaw = -.22, pitch = -.10, alive = true, frame = 0;
+  // 按舞台当前尺寸调整渲染器与相机的宽高比
   const size = () => {
     const width = Math.max(1, stage.clientWidth), height = Math.max(1, stage.clientHeight);
     renderer.setSize(width, height, false);
@@ -331,11 +346,13 @@ export function mount(stage, recipe) {
   const observer = new ResizeObserver(size);
   observer.observe(stage);
   size();
+  // 递归释放模型所有网格的几何体（共用单位球除外）和材质
   const disposeModel = model => model.traverse(item => {
     if (!item.isMesh) return;
     if (item.geometry !== unitSphere) item.geometry.dispose();
     item.material.dispose();
   });
+  // 销毁头像：停止动画、断开尺寸监听、释放模型与渲染器并移除画布
   const destroy = () => {
     if (!alive) return;
     alive = false;
@@ -345,6 +362,7 @@ export function mount(stage, recipe) {
     renderer.dispose();
     renderer.domElement.remove();
   };
+  // 每帧动画：轻微呼吸、摆臂、眨眼和头部晃动，按当前角度旋转；不可见时暂停渲染
   const tick = now => {
     if (!alive) return;
     if (!stage.isConnected) { destroy(); return; }
@@ -366,10 +384,12 @@ export function mount(stage, recipe) {
   };
   frame = requestAnimationFrame(tick);
   return {
+    // 设置模型的水平角和俯仰角（角度制）
     setAngles(nextYaw, nextPitch) {
       yaw = radians(nextYaw);
       pitch = radians(THREE.MathUtils.clamp(nextPitch, -78, 78));
     },
+    // 换一套外观配方：卸载旧模型并重建新模型
     update(nextRecipe) {
       orbit.remove(figure.model);
       disposeModel(figure.model);

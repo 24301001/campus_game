@@ -11,6 +11,7 @@ MAPS = [ROOT / "像素校园_全校地图.html",
         ROOT / "像素校园地图项目" / "源码" / "像素校园_全校地图.html"]
 
 
+# 仅替换一次旧片段为补丁片段；若已打过补丁则原样返回，找不到唯一匹配则报错
 def once(text, old, new):
     if new in text and old not in text:
         return text
@@ -20,6 +21,7 @@ def once(text, old, new):
     return text.replace(old, new, 1)
 
 
+# 把 text 中 start 与 end 之间的内容整体替换为 new；区间缺失时报错
 def between(text, start, end, new):
     a, b = text.find(start), text.find(end)
     if a < 0 or b <= a:
@@ -27,6 +29,7 @@ def between(text, start, end, new):
     return text[:a] + new + text[b:]
 
 
+# 对单份地图 HTML 依次打入全部大厅钩子补丁（缩放渲染、登录门移除、NPC 票、联机绘制等）
 def patch(text):
     # At zoom levels below 1x, the original 480x270 backing bitmap first
     # downsamples the entire scene and then stretches it across the monitor.
@@ -129,6 +132,7 @@ function campusEnsure() { return npcEnsure("agent"); }
     return text
 
 
+# 入口：读取三份地图 HTML，逐一打补丁后按 UTF-8 写回并打印变更
 def main():
     for target in MAPS:
         source = target.read_text(encoding="utf-8")

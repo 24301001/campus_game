@@ -3,6 +3,7 @@
    ⚠️ 图表里的两根柱子用的是**单独校验过的数据色**（#b08c22 金 / #1a9c8f 青），
       比界面文字的金色暗一档 —— 深底上太亮的色块会糊成一片，看不清长短。
       界面文字继续用 #ffd76e，两者分工：文字是文字，数据是数据。 */
+/* 主题变量：深色底 + 金色文字 + 青色点缀，以及两根柱子的数据色 */
 :root{
   --bg:#11151b; --panel:#1d2129; --deep:#0c1015; --line:#475261;
   --ink:#f3efe3; --muted:#b9c9d5; --gold:#ffd76e; --teal:#7fd6c8;
@@ -10,6 +11,7 @@
   --s2:#1a9c8f;      /* 数据色 2：结束游玩折线 */
   --danger:#c6534d; --ok:#5fbf7f; --warn:#e0a13a;
 }
+/* 全局基础样式：盒模型、页面背景字体、按钮控件继承字体、隐藏属性、链接颜色 */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif}
@@ -21,9 +23,11 @@ a{color:var(--teal)}
 /* ---------- 顶栏 ---------- */
 .ad-top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
   padding:10px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+/* 品牌名与右侧“管理员 / 刷新 / 退出”区域 */
 .ad-brand{font-weight:700;color:var(--gold);letter-spacing:.05em}
 .ad-who{margin-left:auto;display:flex;align-items:center;gap:8px}
 .ad-who b{color:var(--teal)}
+/* 通用按钮（普通、危险、成功、小号） */
 .ad-btn{border:1px solid var(--line);background:var(--deep);color:var(--ink);border-radius:4px;padding:5px 11px}
 .ad-btn:hover{border-color:var(--gold);color:var(--gold)}
 .ad-btn.danger{border-color:#6d3a37;color:#f0a9a4}
@@ -31,12 +35,14 @@ a{color:var(--teal)}
 .ad-btn.ok{border-color:#3d6c4e;color:#a9e0bd}
 .ad-btn.small{padding:2px 8px;font-size:12px}
 
+/* 主体容器：居中定宽，内部纵向排列各面板 */
 main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-direction:column;gap:14px}
 /* 两个页签的内容各自是一列；不加这一条，页签里的面板会挤在一起（main 的 gap 管不到孙子） */
 #paneMain,#paneSec{display:flex;flex-direction:column;gap:14px}
 
 /* ---------- 页签 ---------- */
 .ad-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:0}
+/* 页签按钮：默认灰底，悬停变金，选中项高亮加粗 */
 .ad-tab{border:1px solid var(--line);border-bottom:0;background:var(--deep);color:var(--muted);
   border-radius:6px 6px 0 0;padding:7px 16px;position:relative;top:1px}
 .ad-tab:hover{color:var(--gold)}
@@ -44,6 +50,7 @@ main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-dir
 
 /* ---------- 概览四张卡 ---------- */
 .ad-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+/* 概览卡片：大号数字，可带青色或橙色强调 */
 .ad-card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
 .ad-card span{display:block;color:var(--muted);font-size:12px}
 .ad-card b{display:block;margin-top:2px;font-size:26px;font-weight:700;color:var(--gold);line-height:1.2}
@@ -57,12 +64,14 @@ main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-dir
 .ad-panel-h h2{margin:0;font-size:14px;color:var(--gold);letter-spacing:.05em}
 .ad-panel-h .ad-note{color:var(--muted);font-size:12px}
 .ad-panel-h .ad-right{margin-left:auto;display:flex;gap:6px;align-items:center}
+/* 输入框 / 下拉框：深底描边，聚焦时边框变金色 */
 .ad-field{background:var(--deep);border:1px solid var(--line);color:var(--ink);border-radius:4px;padding:5px 9px}
 .ad-field:focus{outline:none;border-color:var(--gold)}
 
 /* ---------- 主图 ---------- */
 .ad-chartwrap{position:relative;height:260px}
 .ad-chartwrap canvas{display:block;width:100%;height:100%}
+/* 图例、悬浮提示气泡 */
 .ad-legend{display:flex;gap:16px;align-items:center;color:var(--muted);font-size:12px;margin-bottom:8px}
 .ad-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .ad-legend .sw1{background:var(--s1)}
@@ -77,6 +86,7 @@ main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-dir
 /* 数字表（图下面的替代表） */
 .ad-table{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .ad-table summary{cursor:pointer;color:var(--muted);font-size:12px}
+/* 数字表：图下方的替代表格，数字右对齐 */
 .ad-table table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
 .ad-table th,.ad-table td{padding:5px 8px;border-bottom:1px solid #2c333e;text-align:right}
 .ad-table th:first-child,.ad-table td:first-child{text-align:left}
@@ -84,6 +94,7 @@ main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-dir
 
 /* ---------- 小应用 5 张小图 ---------- */
 .ad-apps{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+/* 小应用卡片：标题、总人次和迷你图 */
 .ad-app{background:var(--deep);border:1px solid var(--line);border-radius:5px;padding:8px 9px}
 .ad-app h3{margin:0 0 2px;font-size:12px;color:var(--ink);font-weight:700}
 .ad-app .ad-app-sum{color:var(--muted);font-size:11px}
@@ -92,6 +103,7 @@ main{max-width:1180px;margin:0 auto;padding:16px 18px 60px;display:flex;flex-dir
 
 /* ---------- 用户表 ---------- */
 .ad-users{overflow-x:auto}
+/* 用户表：表头吸顶，行悬停变色，数字列等宽对齐 */
 table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px}
 .ad-ut th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:400;
   text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -103,6 +115,7 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .ad-ut .dot{width:7px;height:7px;border-radius:50%;background:#4a5563;flex:none}
 .ad-ut .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .ad-ut .ip{font-family:ui-monospace,Consolas,monospace;color:var(--muted)}
+/* 归属地、WAF 明细等小字说明（超长省略号截断） */
 /* IP 下面那行归属地：省市区 · 运营商（查不到就整行不出现） */
 .ad-ut .ad-geo{display:block;margin-top:2px;max-width:190px;overflow:hidden;text-overflow:ellipsis;
   font-family:system-ui,"Microsoft YaHei",sans-serif;
@@ -111,6 +124,7 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .ad-ut .ad-detail{display:block;margin-top:2px;max-width:250px;overflow:hidden;text-overflow:ellipsis;
   font-size:11px;color:#7f8c9b;white-space:nowrap}
 .ad-ut .muted{color:var(--muted)}
+/* 状态小标签：管理员 / 已封禁 / 在线 / 离线 / 已禁言 */
 .tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;border:1px solid}
 .tag.admin{color:var(--gold);border-color:#6b5a2a;background:#2a2413}
 .tag.banned{color:#f0a9a4;border-color:#6d3a37;background:#2a1716}
@@ -118,6 +132,7 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .tag.off{color:var(--muted);border-color:var(--line);background:#20262f}
 .tag.muted{color:#f0d49a;border-color:#6b5a2a;background:#2a2413}
 /* 审核和举报中心 */
+/* 审核和举报中心：页签上的红点角标、正文截断、缩略图、操作按钮组 */
 .ad-badge{display:inline-block;min-width:17px;padding:0 5px;margin-left:5px;border-radius:9px;
   background:var(--danger);color:#fff;font-size:11px;line-height:17px;text-align:center;vertical-align:1px}
 .ad-ut .mod-body{max-width:340px}
@@ -128,10 +143,12 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 /* 管理员自己登录用过的 IP：绿色小标，提醒"这行不是外人" */
 .tag.self{color:#a9e0bd;border-color:#3d6c4e;background:#15241b;margin-left:6px;
   font-family:system-ui,"Microsoft YaHei",sans-serif}
+/* 空状态提示文字 */
 .ad-empty{padding:18px;text-align:center;color:var(--muted)}
 
 /* ---------- 详情抽屉 ---------- */
 .ad-mask{position:fixed;inset:0;background:rgba(6,8,11,.6);z-index:40}
+/* 侧边详情抽屉：半透明遮罩 + 右侧滑出面板 */
 .ad-detail{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);z-index:41;
   background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;
   box-shadow:-8px 0 24px rgba(0,0,0,.5)}
@@ -140,6 +157,7 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .ad-detail-h .ad-x{margin-left:auto;border:0;background:none;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px}
 .ad-detail-h .ad-x:hover{color:#fff}
 .ad-detail-b{overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+/* 详情抽屉里的形象卡、键值对信息块、各分区列表 */
 .ad-idcard{display:flex;gap:12px;align-items:flex-start}
 .ad-avatar{flex:none;width:96px;height:96px;background:var(--deep);border:1px solid var(--line);border-radius:6px;
   display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -164,20 +182,24 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 /* 封号弹窗 */
 .ad-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;
   background:rgba(6,8,11,.7)}
+/* 弹窗盒子及其标题、单选项、按钮行 */
 .ad-modal-box{width:min(380px,100%);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;
   display:flex;flex-direction:column;gap:10px}
 .ad-modal-box h3{margin:0;font-size:14px;color:var(--gold)}
 .ad-modal-box label{display:flex;align-items:center;gap:7px;color:var(--muted)}
 .ad-modal-box .ad-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}
+/* 表单错误提示（红色小字） */
 .ad-err{color:#f0a9a4;font-size:12px;min-height:16px}
 
 /* ---------- 网络安全页签 ---------- */
+/* 网络安全页签：复选框、说明提示条 */
 .ad-check{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;white-space:nowrap}
 .ad-hint{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.7;
   background:var(--deep);border-left:3px solid var(--s1);border-radius:0 4px 4px 0;padding:8px 11px}
 .ad-hint b{color:var(--ink)}
 
 /* 端口表 */
+/* 端口卡片（自己的端口带金色标记，右侧标“只读”） */
 .ad-ports{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
 .ad-port{background:var(--deep);border:1px solid var(--line);border-radius:5px;padding:8px 10px;display:flex;
   align-items:center;gap:9px}
@@ -189,6 +211,7 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .ad-port .plock{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
 
 /* 两个开关 */
+/* 两个开关行：左侧说明文字，右侧操作控件，以及开关按钮的开/关样式 */
 .ad-switch{display:flex;flex-direction:column;gap:10px}
 .ad-switch-row{display:flex;align-items:center;gap:14px;background:var(--deep);border:1px solid var(--line);
   border-radius:5px;padding:11px 12px;flex-wrap:wrap}
@@ -198,12 +221,15 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 .ad-switch-act{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .ad-btn.on{border-color:var(--ok);color:#a9e0bd;background:#15241b}
 .ad-btn.off{border-color:var(--line);color:var(--muted)}
+/* 操作列不换行 */
 .ad-ut td.act{white-space:nowrap}
 
+/* 窄屏（900px 以下）卡片改为两列 */
 @media(max-width:900px){
   .ad-cards{grid-template-columns:repeat(2,1fr)}
   .ad-apps{grid-template-columns:repeat(2,1fr)}
 }
+/* 手机（560px 以下）进一步收紧边距、图表高度 */
 @media(max-width:560px){
   main{padding:12px}
   .ad-cards{grid-template-columns:repeat(2,1fr)}
@@ -213,20 +239,46 @@ table.ad-ut{width:100%;border-collapse:collapse;font-size:12.5px;min-width:860px
 
 
 /* ---------------- NPC 对话页签（2026-11-06） ---------------- */
+/* NPC 对话页签：表格容器与通用表格样式 */
 .npc-wrap{overflow-x:auto;margin-top:6px}
 .npc-table{width:100%;border-collapse:collapse;font-size:12.5px}
 .npc-table th{text-align:left;font-weight:600;color:var(--muted);padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12);white-space:nowrap}
 .npc-table td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:middle}
 .npc-table tr:hover td{background:rgba(255,255,255,.03)}
+/* 问题正文截断换行、空状态、数字输入框、状态小标签 */
 .npc-q{max-width:520px;word-break:break-word;line-height:1.5}
 .npc-empty{color:var(--muted);text-align:center;padding:18px 8px}
 .npc-num{width:78px;margin-right:6px;padding:4px 6px}
 .npc-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:9px;font-size:11px}
 .npc-tag.off{background:rgba(255,90,90,.16);color:#ff9a9a}
+/* 结果判定与额度颜色：正常绿色、可疑黄色、异常红色 */
 .npc-ok{color:#6fd08c}
 .npc-soft{color:#e6c35c}
 .npc-bad{color:#ff8a8a}
 .npc-hot{color:#ff9a9a;font-weight:600}
+/* NPC 统计卡的键、值、注释三段式排版 */
 .ad-card-k{font-size:12px;color:var(--muted)}
 .ad-card-v{font-size:24px;font-weight:700;margin:4px 0 2px}
 .ad-card-n{font-size:11.5px;color:var(--muted)}
+
+/* 论坛审核：待审行里再排一层标题/计数，以及「查看原文」弹窗 */
+/* 论坛审核：待审行的标题与副信息 */
+.mod-title{font-weight:700;color:var(--ink);margin-bottom:2px;overflow-wrap:anywhere}
+.mod-sub{color:var(--muted);font-size:11px;margin:2px 0;overflow-wrap:anywhere}
+/* “查看原文”弹窗：较宽弹窗、标题、元信息、正文、评论区（命中评论高亮） */
+.ad-view-box{width:min(760px,100%)}
+.ad-view-body{max-height:64vh;overflow:auto;display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:1.65}
+.ad-view-title{margin:0;font-size:16px;color:var(--gold);overflow-wrap:anywhere}
+.ad-view-meta{color:var(--muted);font-size:11.5px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ad-view-text{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--deep);border:1px solid var(--line);
+  border-radius:5px;padding:9px 11px;color:var(--ink)}
+.ad-view-comments{display:flex;flex-direction:column;gap:6px}
+.ad-view-comment{background:var(--deep);border:1px solid var(--line);border-radius:5px;padding:7px 9px}
+.ad-view-comment.hit{border-color:var(--gold)}
+.ad-view-comment .meta{color:var(--muted);font-size:11px;display:flex;gap:8px;flex-wrap:wrap}
+.ad-view-comment .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* 查 IP：输入框和按钮一行，结果在下面 */
+/* 查 IP：输入框与按钮同一行，结果表格显示在下方 */
+.ad-ipsearch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.ad-ipsearch .ad-field{width:220px}

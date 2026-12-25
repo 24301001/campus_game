@@ -24,7 +24,7 @@
   }
 
   window.MPFbwgNet = {
-    ver: "20261113-fbwg4",
+    ver: "20261212-fbwg14",
     online: function () { const l = link(); return !!(l && l.open()); },
     uid: function () { const l = link(); return l && typeof l.uid === "function" ? l.uid() : 0; },
     send: function (payload) {
@@ -32,6 +32,52 @@
       if (!l || !l.open()) return false;
       payload.type = "fbwg.state";
       return l.send(payload);
+    },
+    /* 联机控制信令：重开申请/同意拒绝/取消。服务端只转给配对的同伴。 */
+    ctl: function (payload) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      payload.type = "fbwg.ctl";
+      return l.send(payload);
+    },
+    /* 联机匹配：向服务端报告自己是否打开了游戏 / 是否已在联机 */
+    presence: function (payload) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.presence", on: payload && payload.on ? 1 : 0,
+                      busy: (payload && payload.busy) | 0 });
+    },
+    list: function () {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.list" });
+    },
+    invite: function (to) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.invite", to: to | 0 });
+    },
+    reply: function (to, ok) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.reply", to: to | 0, ok: ok ? 1 : 0 });
+    },
+    leave: function (to) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.leave", to: to | 0 });
+    },
+    /* 八关全通后把总用时交给服务端排行（单人/双人分榜） */
+    sendClear: function (payload) {
+      const l = link();
+      if (!l || !l.open()) return false;
+      payload.type = "fbwg.clear";
+      return l.send(payload);
+    },
+    requestRanks: function () {
+      const l = link();
+      if (!l || !l.open()) return false;
+      return l.send({ type: "fbwg.rank" });
     },
     onMessage: function (cb) { N.cb = cb; hook(); }
   };

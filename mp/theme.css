@@ -1,3 +1,4 @@
+/* ===== 基础：全局配色变量、hidden 强制隐藏、字体/聚焦描边，以及面板、按钮、输入框的通用皮肤 ===== */
 #mpRoot{--mp-bg:#1d2129;--mp-deep:#11151b;--mp-line:#475261;--mp-ink:#f3efe3;--mp-muted:#b9c9d5;--mp-gold:#ffd76e;--mp-teal:#7fd6c8;position:fixed;inset:0;z-index:50;pointer-events:none;color:var(--mp-ink);font:13px/1.55 system-ui,"Microsoft YaHei",sans-serif}
 #mpRoot *{box-sizing:border-box}
 #mpRoot [hidden]{display:none!important}
@@ -29,8 +30,10 @@
 #mpRoot .mp-avatar-static:hover{outline-color:#607080}
 #mpRoot .mp-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#72d798;margin-right:5px}
 #mpRoot .mp-dot.off{background:#87929b}
+/* 屏幕中上方的轻提示条（操作后短暂出现的一行提示），.mp-fade 时淡出。 */
 #mpRoot #mpStatus{position:absolute;z-index:4;top:clamp(50px,22vh,200px);left:50%;transform:translateX(-50%);max-width:min(560px,calc(100vw - 24px));padding:10px 20px;background:rgba(24,33,43,.96);border:1px solid #d7bb73;border-radius:8px;box-shadow:0 5px 18px rgba(0,0,0,.4);pointer-events:none;text-align:center;font-size:16px;font-weight:700;line-height:1.5;opacity:1;transition:opacity .42s}
 #mpRoot #mpStatus.mp-fade{opacity:0}
+/* 左上角“个人中心”按钮（头像 + 昵称）。 */
 #mpRoot #mpSelf{position:absolute;left:14px;top:76px;display:flex;align-items:center;gap:7px;padding:5px 8px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-ink);pointer-events:auto}
 #mpRoot #mpSelf:hover{border-color:var(--mp-gold)}
 /* 个人主页那一块带 48px 头像，实测整高 60px ⇒ 下沿在 136。
@@ -46,12 +49,10 @@
 #mpRoot #mpTaskToggle:hover{border-color:var(--mp-gold);color:#ffe397}
 /* 传送门接在「每日任务」下面（任务 top:276、高约 34 ⇒ 316 正好接住，同一套排法）。 */
 #mpRoot #mpPortalToggle{position:absolute;left:14px;top:316px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
-#mpRoot #mpPortalToggle:hover{border-color:var(--mp-gold);color:#ffe397}
-/* 缺陷04：私信入口原来和其他左列按钮同款，改成实心金色按钮，一眼能认出来。 */
-#mpRoot #mpChatToggle{position:absolute;left:14px;top:356px;padding:7px 11px;border:1px solid #c89d36;border-radius:4px;background:var(--mp-gold);color:#1b2028;font-weight:700;pointer-events:auto}
-#mpRoot #mpChatToggle:hover{background:#ffe397;border-color:var(--mp-gold)}
+#mpRoot #mpChatToggle{position:absolute;left:14px;top:356px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
 #mpRoot #mpWeatherToggle{position:absolute;left:14px;top:396px;padding:7px 11px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto}
 #mpRoot #mpWeatherToggle:hover{border-color:var(--mp-gold);color:#ffe397}
+#mpRoot #mpPortalToggle:hover,#mpRoot #mpChatToggle:hover{border-color:var(--mp-gold);color:#ffe397}
 #mpRoot #mpChatUnread{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#d64545;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center;padding:0 3px}
 /* 单机那两个按钮挪到左下角：它们和"个人主页/玩家精灵"是同一时刻可见的
    （单机访客也是登录态），原来三条 top 全挤在左上同一列里互相压着。 */
@@ -367,11 +368,6 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpMenu button{width:100%;border:0;background:transparent;color:var(--mp-ink);padding:7px 9px;text-align:left}
 #mpRoot #mpMenu button:hover{background:#354052}
 #mpRoot .mp-empty{padding:20px 14px;color:var(--mp-muted);text-align:center}
-/* 缺陷04：空聊天列表不再只有一行灰字，给出图标、标题、做法和回到地图的按钮。 */
-#mpRoot .mp-chat-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:34px 20px;text-align:center}
-#mpRoot .mp-chat-empty-icon{font-size:38px;line-height:1;margin-bottom:4px}
-#mpRoot .mp-chat-empty b{font-size:15px;color:var(--mp-ink)}
-#mpRoot .mp-chat-empty p{margin:2px 0 14px;font-size:12.5px;line-height:1.7;color:var(--mp-muted)}
 #huduser{display:none}
 @media(max-width:650px){#mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpChat,#mpRoot #mpChatList{right:8px;width:min(350px,calc(100vw - 16px))}#mpRoot #mpSelf{top:12px;left:8px}#mpRoot #mpSprite{top:82px;left:8px}#mpRoot #mpSummonGuard{top:172px;left:8px}#mpRoot #mpTaskToggle{top:212px;left:8px}#mpRoot #mpPortalToggle{top:252px;left:8px}#mpRoot #mpChatToggle{top:292px;left:8px}#mpRoot #mpWeatherToggle{top:332px;left:8px}#mpRoot #mpTopBtns{right:8px;top:12px}#mpRoot #mpSoloCanteen{bottom:58px;left:8px}#mpRoot #mpSoloExit{bottom:14px;left:8px}#mpRoot #mpGuard{right:8px;bottom:8px;max-height:calc(100vh - 24px)}#mpRoot #mpGuardLog{min-height:150px}
   /* 窄屏右上角要挤下三颗按钮，而左边个人中心那块也占着 12px 那一行：
@@ -394,10 +390,6 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpChat #mpChatAvatar .mp-avatar{width:39px;height:39px}
 #mpRoot .mp-chat-history{flex:none;background:transparent;border:0;color:#326f5a;font-size:12px;font-weight:700;padding:6px 4px}
 #mpRoot .mp-chat-history:hover{text-decoration:underline}
-/* 缺陷01（2026-12-02）：右上角原来只是一枚无文字的灰色小 ×，玩家找不到「收起」；
-   换成带文字的实体按钮，与左侧三个文字操作用同一套视觉语言。 */
-#mpRoot .mp-chat-close{flex:none;border:1px solid #d8e2dd;background:#fff;color:#40514b;font-size:12px;font-weight:700;padding:7px 12px;border-radius:7px}
-#mpRoot .mp-chat-close:hover{border-color:#58a985;color:#17694a;background:#eef6f1}
 #mpRoot #mpChatLog{background:#fff;padding:16px 15px;scrollbar-color:#cad6d1 transparent}
 #mpRoot #mpChatLog .mp-empty{color:#63756d;padding:36px 12px}
 #mpRoot .mp-chat-separator{text-align:center;color:#6d7d78;font-size:11px;margin:11px 0 19px;font-variant-numeric:tabular-nums}
@@ -429,6 +421,7 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot .mp-avatar-viewer-controls button:hover{border-color:var(--mp-gold);color:var(--mp-gold)}
 #mpRoot .mp-his-jump{display:block;margin:8px 0 10px 6px;font-size:12px}
 
+/* 查看别人主页时的磨砂玻璃皮肤：半透明背景 + 浅色文字。 */
 #mpRoot #mpProfileShade:has(#mpProfile.mp-other-profile){background:rgba(8,15,17,.38)}
 #mpRoot #mpProfile.mp-other-profile{width:min(440px,100%);background:rgba(14,27,29,.34);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:#f5faf8;border:1px solid rgba(226,255,246,.3);border-radius:15px;box-shadow:0 20px 48px rgba(4,13,15,.3)}
 #mpRoot #mpProfile.mp-other-profile .mp-head{border-color:rgba(232,255,245,.25)}
@@ -440,6 +433,7 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpForum{top:101px}
 #mpRoot #mpProfile.mp-other-profile .mp-avatar-viewer-controls button{color:#f1faf5;border-color:rgba(232,255,245,.7);background:rgba(7,22,20,.25)}
 #mpRoot #mpProfile.mp-other-profile .mp-tag{background:rgba(208,245,221,.18);border-color:rgba(208,245,221,.45);color:#f2fff6}
 #mpRoot #mpProfile.mp-other-profile .mp-primary{background:#237d59;border:0;color:#fff}
+/* 窄屏（≤650px）：聊天面板和“别人主页”改成接近整屏宽。 */
 @media(max-width:650px){#mpRoot #mpChat{right:8px;top:70px;bottom:8px;width:calc(100vw - 16px);max-height:none}#mpRoot #mpChat .mp-head{gap:7px}#mpRoot .mp-chat-history{font-size:11px}#mpRoot #mpProfile.mp-other-profile{max-height:calc(100vh - 20px)}}
 
 /* Pixel3D 全身查看器在本人及他人主页使用相同的控制。 */
@@ -506,37 +500,74 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
 @media(max-width:650px){#mpRoot #mpSelf{padding:4px 6px;gap:0}#mpRoot #mpSelf .mp-self-name{display:none}}
 
 /* 手机竖屏：保留地图操作区，把次要功能收进可展开的菜单。 */
+/* 桌面端隐藏“更多”折叠按钮，只有下面的手机断点里才显示。 */
 #mpRoot #mpMobileTools{display:none}
-@media(max-width:700px){
+/* ===== 手机 / 触屏主断点（宽 ≤700px，或粗指针且宽 ≤1366px）===== */
+@media(max-width:700px), (pointer:coarse) and (max-width:1366px){
+  /* 整体字号略缩小。 */
   #mpRoot{font-size:14px}
+  /* 个人中心缩成 44×44 的头像按钮，并避开顶部安全区（刘海）。 */
   #mpRoot #mpSelf{top:calc(8px + env(safe-area-inset-top));left:8px;width:44px;height:44px;padding:4px;justify-content:center}
   #mpRoot #mpSelf .mp-avatar{width:34px;height:34px}
+  /* 右上角一排按钮统一 44×44 的触控尺寸。 */
   #mpRoot #mpTopBtns{top:calc(8px + env(safe-area-inset-top));right:8px;gap:3px}
   #mpRoot #mpTopBtns button{width:44px;height:44px;padding:0;font-size:16px}
+  /* “更多”折叠按钮：把精灵、召唤老丁、任务、传送门、聊天、天气这些次要功能收进可展开菜单。 */
   #mpRoot #mpMobileTools{position:absolute;left:8px;top:calc(60px + env(safe-area-inset-top));display:block;min-width:100px;min-height:44px;padding:7px 10px;border:1px solid var(--mp-line);border-radius:4px;background:var(--mp-bg);color:var(--mp-gold);pointer-events:auto;z-index:47;font-weight:700}
+  /* 菜单里的次要按钮平时隐藏，只有容器带上 .mp-mobile-tools-open 才显示。 */
   #mpRoot #mpSprite,#mpRoot #mpSummonGuard,#mpRoot #mpTaskToggle,#mpRoot #mpPortalToggle,#mpRoot #mpChatToggle{display:none;left:8px;width:136px;min-height:44px;padding:8px;text-align:left;z-index:47}
   #mpRoot.mp-mobile-tools-open #mpSprite,#mpRoot.mp-mobile-tools-open #mpSummonGuard,#mpRoot.mp-mobile-tools-open #mpTaskToggle,#mpRoot.mp-mobile-tools-open #mpPortalToggle,#mpRoot.mp-mobile-tools-open #mpChatToggle{display:block}
+  /* 展开后各个菜单项纵向排列的 top 坐标（逐项错开，方便手指点）。 */
   #mpRoot #mpSprite{top:calc(110px + env(safe-area-inset-top))}
   #mpRoot #mpSummonGuard{top:calc(160px + env(safe-area-inset-top))}
   #mpRoot #mpTaskToggle{top:calc(210px + env(safe-area-inset-top))}
   #mpRoot #mpPortalToggle{top:calc(260px + env(safe-area-inset-top))}
   #mpRoot #mpChatToggle{top:calc(310px + env(safe-area-inset-top))}
   #mpRoot #mpWeatherToggle{top:calc(360px + env(safe-area-inset-top))}
+  /* 公告/留言板/任务/传送门/在线/论坛/动态面板：手机上接近整屏宽，高度不超过一屏（dvh + 安全区）。 */
   #mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpPulse{right:8px;top:calc(60px + env(safe-area-inset-top));width:calc(100vw - 16px);max-height:calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
   #mpRoot #mpBoard,#mpRoot #mpNotice,#mpRoot #mpTask,#mpRoot #mpPortal,#mpRoot #mpOnline,#mpRoot #mpForum,#mpRoot #mpPulse,#mpRoot #mpChat,#mpRoot #mpChatList,#mpRoot #mpGuard{z-index:48}
+  /* 聊天和聊天记录面板拉成接近全屏宽、贴住底部；老丁面板同理但整体贴底。 */
   #mpRoot #mpChat,#mpRoot #mpChatList{right:8px;top:calc(60px + env(safe-area-inset-top));bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100vw - 16px);max-height:none}
   #mpRoot #mpGuard{right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(100vw - 16px);max-height:calc(100dvh - 72px)}
+  /* 登录 / 个人主页 / 换装 / 举报的遮罩收紧边距，弹窗最高不超过一屏。 */
   #mpRoot #mpAuthShade,#mpRoot #mpProfileShade,#mpRoot #mpLookShade,#mpRoot #mpReportShade{padding:8px}
   #mpRoot #mpAuth,#mpRoot #mpProfile,#mpRoot #mpLook{max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
   #mpRoot #mpAuth .mp-auth-main{padding:14px}
+  /* 输入框和按钮至少 44px 高（好点）；输入框字号 16px 防止 iOS 聚焦时自动放大页面。 */
   #mpRoot .mp-field{min-height:44px;font-size:16px}
   #mpRoot .mp-primary,#mpRoot .mp-secondary,#mpRoot .mp-icon,#mpRoot #mpGuardQuick button,#mpRoot #mpSoloCanteen,#mpRoot #mpSoloExit{min-height:44px}
   #mpRoot .mp-icon{min-width:44px}
+  /* 乐跑进度条和“附近人物”提示上移到底部摇杆 / 按钮上方，避免被挡住。 */
   #mpRoot #mpRunHud{bottom:calc(166px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}
   #mpRoot #mpNearby{bottom:calc(174px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px)}
+  /* 手机换装预览高度压到 260px，给按钮留出位置。 */
   #mpRoot #mpLook .mp-pixel3d-host{--p3d-h:260px}
+  /* 单机模式的“去食堂 / 退出”按钮挪到右下角，避开底部控件。 */
   #mpRoot #mpSoloCanteen{bottom:calc(192px + env(safe-area-inset-bottom));left:auto;right:8px}
   #mpRoot #mpSoloExit{bottom:calc(140px + env(safe-area-inset-bottom));left:auto;right:8px}
+  #mpRoot #mpSelf,#mpRoot #mpMobileTools{left:max(8px,env(safe-area-inset-left))}
+  /* 顶栏隐藏文字只留图标；右上按钮组限宽防止溢出；未读红点改成角标。 */
+  #mpRoot #mpSelf .mp-self-name,#mpRoot #mpTopBtns .mp-btn-txt{display:none}
+  #mpRoot #mpTopBtns{right:max(8px,env(safe-area-inset-right));max-width:calc(100vw - 70px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+  #mpRoot #mpTopBtns button{min-width:0;position:relative}
+  #mpRoot #mpOnlineNum,#mpRoot #mpNoticeDot,#mpRoot #mpUnread{position:absolute;right:0;top:0;font-size:10px}
+  /* 天气按钮在手机上也收进“更多”菜单里。 */
+  #mpRoot #mpWeatherToggle{display:none}
+  #mpRoot.mp-mobile-tools-open #mpWeatherToggle{display:block;width:136px;min-height:44px;left:8px}
+}
+/* ===== 矮横屏补充：高度 ≤540px 的触屏设备，菜单项横向摊开、隐藏登录插画 ===== */
+@media (max-height:540px) and (pointer:coarse), (max-height:540px) and (max-width:700px){
+  #mpRoot.mp-mobile-tools-open :is(#mpSprite,#mpSummonGuard,#mpTaskToggle,#mpPortalToggle,#mpChatToggle,#mpWeatherToggle){
+    top:calc(60px + env(safe-area-inset-top));left:calc(116px + env(safe-area-inset-left));width:122px;white-space:nowrap
+  }
+  #mpRoot.mp-mobile-tools-open :is(#mpTaskToggle,#mpChatToggle){top:calc(108px + env(safe-area-inset-top))}
+  #mpRoot.mp-mobile-tools-open :is(#mpSummonGuard,#mpChatToggle,#mpWeatherToggle){left:calc(242px + env(safe-area-inset-left))}
+  #mpRoot.mp-mobile-tools-open :is(#mpPortalToggle,#mpWeatherToggle){top:calc(156px + env(safe-area-inset-top))}
+  #mpRoot #mpAuth .mp-auth-art{display:none}
+  #mpRoot #mpAuth{width:min(370px,100%)}
+  #mpRoot #mpSoloCanteen,#mpRoot #mpSoloExit{right:calc(108px + env(safe-area-inset-right));bottom:calc(72px + env(safe-area-inset-bottom))}
+  #mpRoot #mpSoloCanteen{bottom:calc(122px + env(safe-area-inset-bottom))}
 }
 
 /* ===== 游玩教程：木框告示牌（2026-11-24） =====
@@ -615,8 +646,10 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
   line-height:1.0;letter-spacing:1px;text-align:center;transform:rotate(-7deg);opacity:.8}
 #mpRoot .mp-tut-hint{display:none;position:absolute;left:50%;bottom:5px;transform:translateX(-50%);z-index:3;
   font:12px/1.4 "Microsoft YaHei",sans-serif;color:#8a6a3f;opacity:.75;pointer-events:none;white-space:nowrap}
+/* 屏幕较矮时显示“可上下滑动”的提示，并给滚动区留底部空间。 */
 @media (max-height:820px){#mpRoot .mp-tut-hint{display:block}#mpRoot .mp-tut-scroll{padding-bottom:20px}}
 @media (max-width:640px){
+/* 窄屏（≤640px）下的教程木框：内边距、字号缩小，宽度接近满屏。 */
   #mpRoot .mp-tut-board{padding:14px;width:96vw}
   #mpRoot .mp-tut-paper{padding:18px 16px 22px}
   #mpRoot .mp-tut h2{font-size:24px}
@@ -727,5 +760,229 @@ body:has(#ctrP:not([hidden])) #mpRoot #mpPulse{top:101px}
 #mpRoot #mpForumDetailBody > .mp-forum-comment-form textarea {
   min-width: 0;
 }
-/* 缺陷04（手机）：私信入口常驻在左列（传送门下方），不必展开折叠菜单。 */
-@media(max-width:650px){#mpRoot #mpChatToggle{left:8px;top:292px}}
+
+/* ===== 以下只在“桌面版校园皮肤”生效：html 带 desktop-campus 类（宽屏 + 精细指针）时才会套用；手机 / 触屏设备不套这套学院蓝皮肤。 ===== */
+@scope (html.desktop-campus) {
+/* 校园卡 · 4px 栅格，16px 点阵图标 */
+:scope{
+ --academy:#344f69;
+ --bjtu-blue:#003690;
+ --highlight:#7895a8;
+ --grain:radial-gradient(#8b663812 .8px,transparent 1px) 0 0/7px 5px,radial-gradient(#fff9 .6px,transparent 1px) 3px 2px/11px 7px;
+ --night:#233649;--paper:#f5e8cb;--rim:#192832;--peach:#e87565;--frame:inset 0 2px var(--highlight),inset 2px 0 #ffffff12,inset -2px 0 #0f1d282e,inset 0 -4px #0c19232e,0 3px #14212c,0 6px 0 #101b2538;--edge:max(18px,env(safe-area-inset-right));--base:calc(22px + env(safe-area-inset-bottom))}
+body #mpRoot{--mp-bg:#2a4053;--mp-deep:#1c2e3e;--mp-line:#536d81;--mp-gold:#f2ce95;--mp-teal:#bddde3;--mp-ink:#fffae9;--mp-muted:#c7d6dc;font:14px/1.55 "Microsoft YaHei",sans-serif}
+body #mpRoot:has(#mpSelf[hidden]) :is(#campusSocial,#campusMap,#campusZone),
+#mpRoot:has(#mpTopBtns[hidden]) #campusDock,body:has(#mpAuthShade:not([hidden])) #hud,
+body #hud :is(.hud-brand,.hud-keys,#mobileHint),body #hud .hud-loc:before{display:none!important}
+#mpRoot :is(#campusDock,#campusSocial,#campusMap,#mpTopBtns,#mpSelf),body #hud,body #wx-hud,body #mpRoot #mpStatus,#campusZone{
+ position:absolute;inset:auto;display:flex;align-items:center;gap:4px;pointer-events:auto;background:var(--academy);color:var(--paper);
+ padding:6px;border:3px solid var(--rim);border-radius:9px;box-shadow:var(--frame);backdrop-filter:none;text-shadow:none;z-index:45}
+#mpRoot #campusDock{right:var(--edge);bottom:var(--base);padding:7px;gap:6px}
+#mpRoot #campusSocial{left:var(--edge);bottom:var(--base)}
+#mpRoot #campusMap{right:var(--edge);top:66px;background:var(--night);padding:3px}
+#mpRoot #mpSelf{left:var(--edge);top:18px;width:auto;min-width:178px;max-width:min(280px,40vw);gap:13px;padding:8px 22px 8px 9px;text-align:left}
+#mpRoot #mpSelf .mp-avatar{width:52px;height:52px;background:#f2c580;outline:2px solid var(--rim);border:3px solid var(--paper);border-radius:5px}
+#mpRoot #mpSelf .mp-self-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;color:var(--paper);font-weight:bold}
+#mpRoot #mpSelf .mp-self-name:after{content:'个人中心  ›';display:block;color:#c7d6dc;font-size:12px;letter-spacing:1px}
+#mpRoot #mpSelf:after{content:'';position:absolute;left:51px;bottom:6px;background:#83c59b;border:2px solid var(--rim);width:10px;height:10px;border-radius:50%}
+#mpRoot #mpSelf:before{content:'';position:absolute;right:9px;top:-3px;width:12px;height:21px;background:linear-gradient(to bottom,var(--bjtu-blue) 7px,var(--paper) 7px 9px,var(--bjtu-blue) 9px 11px,var(--paper) 11px 13px,var(--bjtu-blue) 13px);border:2px solid var(--rim);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%)}
+body #hud{right:var(--edge);top:18px;left:auto;min-height:40px;padding:6px 16px;pointer-events:none;flex-direction:column;justify-content:center;z-index:44}
+body #hud .hud-loc{display:flex;min-width:0;border:0;background:none;padding:0;box-shadow:none;max-width:36vw}
+body #hud #campusLocation{font:700 15px/22px "Microsoft YaHei",sans-serif;color:var(--paper);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+body #hud #campusLocation:before{content:'◆';color:#ffba75;font-size:13px;margin-right:9px}
+body #hud #hudctr:not(:empty){position:absolute;top:106px;right:0;background:var(--night);padding:6px;color:white;width:max-content;max-width:60vw}
+body #wx-hud{position:fixed;inset:118px var(--edge) auto auto;background:var(--night);color:white;display:block;line-height:1.65;padding:12px;z-index:55}
+#mpRoot #campusTray{position:absolute;top:118px;right:var(--edge);display:grid;gap:8px;pointer-events:auto;z-index:48;width:min(310px,94vw);max-height:calc(100dvh - 130px);overflow:auto;background:var(--night);border:3px solid var(--rim);border-radius:8px;box-shadow:var(--frame);padding:12px;animation:campusOpen .16s ease-out}
+#mpRoot #campusTray :is(#zoom,#wxBright,#coordHud){position:static;display:flex;justify-content:space-between;transform:none;min-width:0;padding:6px 8px;background:#1c2e3e;color:var(--paper);border:1px solid #536d81;border-radius:5px;box-shadow:none;backdrop-filter:none;font-size:12px}
+#mpRoot #campusTray input[type=range]{display:block;min-width:0;flex:1;width:60px;accent-color:#bddde3}
+#mpRoot #campusTray .hud-keys{display:grid;grid-template-columns:1fr 1fr;gap:6px;color:#c7d6dc;font-size:11px}
+#mpRoot #campusTray kbd{padding:1px 3px;margin-right:3px;background:#3b586e;border-radius:3px}
+body.ctr-on #mpRoot #campusTray,body.story-room-on #mpRoot #campusTray{display:none}
+#mpRoot #mpTopBtns:not(.expanded){display:none}
+body #mpRoot #mpTopBtns.expanded{inset:auto var(--edge) calc(var(--base) + 96px) auto;display:grid;grid-template-columns:repeat(2,1fr);gap:5px;max-height:65dvh;overflow:auto;z-index:49}
+#mpRoot :is(#campusDock,#campusSocial,#campusMap,#mpTopBtns) button[data-tip]{
+ position:relative;inset:auto;display:flex;justify-content:center;align-items:center;flex-direction:column;gap:0;
+ margin:0;width:62px;height:66px;min-height:0;min-width:0;padding:0 0 4px;border:2px solid var(--rim);border-radius:6px;
+ color:var(--night);background:var(--grain),var(--paper);box-shadow:inset 0 3px #fffdf0,inset 0 -4px #cfb691,0 2px #14212c;
+ font:700 13px/18px "Microsoft YaHei",sans-serif;pointer-events:auto;text-shadow:none;transition:transform .13s,filter .13s}
+#mpRoot [data-tip] svg,#mpRoot .mp-title svg,#mpRoot .cdx-title svg{width:36px;height:36px;flex:none;vertical-align:middle;pointer-events:none}
+#mpRoot :is(#campusSocial,#campusMap,#mpTopBtns) button[data-tip]{flex-direction:row;width:auto;height:38px;padding:0 10px;gap:5px;color:var(--paper);background:transparent;box-shadow:none;border-color:transparent}
+#mpRoot #campusMap button[data-tip]{height:32px;padding:0 7px}
+#mpRoot #mpTopBtns button[data-tip]{justify-content:flex-start;background:#263d50;height:46px}
+#mpRoot :is(#campusSocial,#campusMap,#mpTopBtns) svg{width:26px;height:26px}
+#mpRoot #campusSocial #mpOnlineNum{margin:0;background:none;padding:0;color:#a6e0bd;font-size:14px}
+#mpRoot #campusDock #campusMore{background:#eab875;box-shadow:inset 0 3px #ffe0a2,inset 0 -4px #b78050,0 2px #14212c}
+#mpRoot:has(:is(#mpNoticeDot,#mpUnread):not([hidden])) #campusMore:after,#mpRoot #mpTaskToggle.changed:after{
+ content:'';position:absolute;top:-5px;right:-4px;width:11px;height:11px;background:#e87565;border:2px solid var(--paper);border-radius:50%}
+#mpRoot #mpNoticeDot{color:#e87565;font-size:14px}
+#mpRoot :is(#campusDock,#campusSocial,#campusMap,#mpTopBtns) button[data-tip][aria-expanded=true]{background:#c4dedf;color:var(--night);box-shadow:inset 0 -4px #84aaa9}
+#mpRoot :is(button[data-tip],#mpSelf):hover{filter:brightness(1.1);transform:translateY(-2px)}
+#mpRoot button:not(:disabled):active{transform:translateY(2px);filter:brightness(.91)}
+#mpRoot button:disabled{opacity:.54;cursor:default}
+/* 有悬停能力的设备（鼠标）：悬停按钮时在上方/下方弹出 data-tip 提示气泡。 */
+@media(hover:hover){
+ #mpRoot :is(#campusSocial,#campusDock,#campusMap) button[data-tip]:is(:hover,:focus-visible):before{content:attr(data-tip);position:absolute;bottom:calc(100% + 16px);width:max-content;background:#1d3142;color:white;border:2px solid #7895a8;padding:5px 9px;border-radius:5px;pointer-events:none;font-size:13px}
+ #mpRoot #campusMap button[data-tip]:hover:before{top:calc(100% + 15px);bottom:auto}
+ #mpRoot :is(#campusMap,#campusDock) button:last-child:hover:before{right:0}
+}
+#mpRoot #campusZone,body #mpRoot #mpStatus{pointer-events:none;left:50%;transform:translateX(-50%);padding:8px 20px;top:19%;background:#213545f2;font-size:14px}
+#mpRoot #campusZone{opacity:0;top:6%;letter-spacing:3px;font-size:17px}
+#campusZone.show{animation:campusZone 2.4s both}
+@keyframes campusZone{12%,74%{opacity:1}100%{opacity:0}}
+@keyframes campusOpen{from{opacity:0;translate:0 6px}to{opacity:1;translate:0}}
+/* 桌面皮肤的面板、弹窗、登录框统一学院蓝配色 + 厚边框 + 动画。 */
+body #mpRoot :is(.mp-panel,#mpAuth,#mpLook,#mpProfile,#mpTask,#mpPortal,#mpOnline,#mpChatList,#mpPulse,#mpGuard),body #campusInviteOverlay #campusInvitePanel,#mpRoot #catDexRoot .cdx-panel,#mpRoot #mpTutorial .mp-tut-board{
+ background:var(--mp-bg,#2a4053);border:3px solid var(--rim);border-radius:9px;box-shadow:var(--frame),0 12px 32px #10212e55;animation:campusOpen .17s ease-out}
+#mpRoot #mpTutorial .mp-tut-board{background:var(--academy);padding:14px}
+#mpRoot #mpTutorial :is(.mp-tut-nail,.mp-tut-board:before){display:none}
+#mpRoot #catDexRoot{--cdx-bg:var(--mp-bg);--cdx-deep:var(--mp-deep);--cdx-line:var(--mp-line);--cdx-gold:var(--mp-gold)}
+body #mpRoot :is(#mpBoard,#mpNotice,#mpForum,#mpChat){background:var(--grain),#faf0d9;color:#293943}
+body #mpRoot :is(#mpBoard,#mpNotice,#mpForum,#mpTask,#mpPortal,#mpOnline,#mpPulse){inset:120px var(--edge) auto auto;max-height:calc(100dvh - 245px);width:min(382px,94vw)}
+body #mpRoot :is(#mpForum,#mpBoard){width:min(480px,94vw)}
+body #mpRoot :is(#mpChat,#mpChatList){inset:auto auto calc(var(--base) + 70px) var(--edge);height:min(510px,65dvh);width:min(390px,94vw)}
+body #mpRoot #mpChatList{height:min(365px,54dvh)}
+body #mpRoot :is(.mp-panel,#mpBoard,#mpNotice,#mpForum,#mpChat) .mp-head,#mpRoot #catDexRoot .cdx-head{
+ background:linear-gradient(90deg,#ffffff08,transparent 65%),var(--academy);border:0;border-bottom:2px solid var(--rim);box-shadow:inset 0 2px var(--highlight),inset 0 -2px #152b3940;padding:9px 13px;color:var(--paper);border-radius:5px 5px 0 0}
+body #mpRoot :is(.mp-panel,#mpBoard,#mpNotice,#mpForum,#mpChat) .mp-title,#mpRoot #catDexRoot .cdx-title{color:var(--paper);font:700 16px/26px "Microsoft YaHei",sans-serif;text-shadow:none;letter-spacing:1px}
+#mpRoot .mp-title svg,#mpRoot .cdx-title svg{margin-right:8px;width:30px;height:30px}
+body #mpRoot :is(.mp-panel,#mpBoard,#mpNotice,#mpForum,#mpChat) .mp-icon,#mpRoot #catDexRoot .cdx-x,#mpRoot #mpTutorialClose{background:#cc5949;color:white;border:2px solid var(--rim);border-radius:5px;box-shadow:inset 0 2px #ffffff54;padding:0;width:30px;height:30px;font:700 20px/24px sans-serif;flex:none}
+#mpRoot :is(.mp-panel,.mp-tut-scroll,.cdx-panel) *{scrollbar-width:thin;scrollbar-color:#7895a8 transparent}
+#mpRoot :is(#mpAuth,.mp-panel) .mp-field{border-radius:5px;padding:10px;border:2px solid #7895a8;box-shadow:inset 0 2px #111a2236}
+#mpRoot :is(#mpAuth,.mp-panel) .mp-field:focus{outline:2px solid #bddde3;outline-offset:1px}
+#mpRoot :is(#mpAuth,.mp-panel) .mp-primary,#mpRoot #mpAuth:not(.mp-auth-reg) #mpLoginTab,#mpRoot #mpAuth.mp-auth-reg #mpRegisterTab,body #campusInvitePanel button.primary{background:#eab875;color:#192832;border:2px solid var(--rim)!important;border-radius:5px;box-shadow:inset 0 2px #ffe0a2,inset 0 -3px #b78050;font-weight:bold}
+#mpRoot #mpAuth .mp-auth-art{background:var(--academy);padding:12px}
+#mpRoot #mpAuth h2{color:var(--paper);font-size:24px;letter-spacing:2px}
+#mpRoot #mpAuth .mp-tabs button,#mpRoot .mp-panel .mp-secondary{background:#3d5a72;border:1px solid #7895a8;color:var(--paper);border-radius:5px}
+#mpRoot #mpAuth #mpAuthSubmit{padding:12px;font-size:16px;letter-spacing:3px}
+#mpRoot #mpAuth #mpSolo{width:100%;margin-top:8px}
+#mpRoot .mp-panel button:hover{filter:brightness(1.13)}
+#mpRoot .mp-panel .mp-empty{padding:28px 14px;text-align:center}
+#mpRoot .mp-panel .mp-empty:before{content:'◆';display:block;color:#d69359;margin-bottom:6px}
+#mpRoot #mpPortal .mp-portal-row:hover{background:#3d5a72;border-color:#bddde3}
+body #map-boot{background:#1d3142}
+body #map-boot .map-boot-title{color:var(--paper);background:none;-webkit-text-fill-color:var(--paper);text-shadow:0 4px #14212c}
+body #map-boot .map-boot-spin{border-top-color:#eab875}
+#mpRoot #mpTopBtns.expanded{animation:campusOpen .16s ease-out}
+@media(max-width:760px),(max-height:570px){
+/* 桌面皮肤在窄窗口（≤760px）或矮窗口（≤570px）下的紧凑布局：边距缩小、按钮变小、面板改为整屏宽。 */
+ :scope{--edge:max(8px,env(safe-area-inset-right));--base:calc(10px + env(safe-area-inset-bottom))}
+ #mpRoot #mpSelf{top:9px;min-width:0;padding:5px;gap:7px;padding-right:14px}
+ #mpRoot #mpSelf .mp-avatar{width:38px;height:38px}
+ #mpRoot #mpSelf .mp-self-name{font-size:13px}
+ #mpRoot #mpSelf:after{left:35px;bottom:2px}
+ body #hud{top:9px;padding:3px 9px;min-height:32px}
+ body #hud #campusLocation{font-size:12px}
+ #mpRoot #campusMap{top:49px}
+ #mpRoot #campusMap button[data-tip]{padding:0 4px}
+ #mpRoot #campusDock{padding:4px;gap:3px}
+ #mpRoot #campusDock button[data-tip]{width:clamp(43px,14vw,53px);height:54px;font-size:12px}
+ #mpRoot #campusDock svg{width:29px;height:29px}
+ #mpRoot #campusSocial{top:72px;bottom:auto;padding:1px;gap:0}
+ #mpRoot #campusSocial button[data-tip]{padding:0 4px;height:33px;font-size:12px}
+ #mpRoot #campusZone{display:none}
+ body #mpRoot :is(#mpBoard,#mpNotice,#mpForum,#mpTask,#mpPortal,#mpOnline,#mpPulse,#mpChat,#mpChatList){inset:7dvh auto auto 3vw;width:94vw;max-height:80dvh}
+ body #mpRoot #mpTopBtns.expanded{bottom:calc(var(--base) + 76px)}
+}
+@media(prefers-reduced-motion:reduce){#mpRoot *,#mpRoot *:before{animation:none!important;transition:none!important}}
+
+#mpRoot #mpMobileTools{display:none}
+/* 桌面皮肤里同样默认隐藏“更多”按钮（与前面的手机断点规则并存）。 */
+#mpRoot #mpSelf{height:auto}
+/* 顶部状态条（当前位置 + 时钟）和右上地图缩放按钮的尺寸、位置。 */
+body #hud{box-sizing:border-box;min-width:196px;height:47px;border-radius:8px 8px 0 0}
+body #hud .hud-row{display:flex;align-items:center;white-space:nowrap;width:100%;justify-content:space-between;gap:10px;flex-wrap:nowrap}
+#campusClock{color:#c7d6dc;letter-spacing:1px;font:700 14px monospace;border-left:1px solid #536d81;padding-left:12px}
+#mpRoot #campusMap{top:62px;min-width:196px;justify-content:space-evenly;border-radius:0 0 8px 8px}
+#mpRoot #campusMap button[data-tip]{padding:0 3px;font-size:12px;gap:3px}
+body #hud #campusLocation{font-size:14px}
+#mpRoot #campusSocial #mpOnlineNum{position:static}
+#mpRoot #mpOnlineList>.mp-empty{grid-column:1/-1}
+/* 聊天记录为空时的居中提示样式。 */
+#mpRoot #mpChatListBody .mp-chat-empty{opacity:1;text-align:center;margin:12px auto;max-width:280px;color:var(--mp-muted);line-height:1.8}
+#mpRoot .mp-chat-empty b{font-size:16px;color:var(--paper)}
+#mpRoot .mp-chat-empty-icon svg{width:48px}
+/* 聊天标题/关闭按钮/聊天记录/输入区在浅色纸面上的配色。 */
+#mpRoot #mpChatTitle b,#mpRoot #mpChatTitle .mp-muted,#mpRoot #mpChat .mp-chat-history,#mpRoot #mpChatClose{color:var(--paper);background:transparent;overflow-wrap:anywhere}
+#mpRoot #mpChatLog,#mpRoot #mpChatForm{background:#faf0d9}
+#mpRoot #mpAuth h2{position:relative}
+/* 登录页右下角的像素校园小插画。 */
+.campus-sky{position:absolute;right:0;bottom:0;width:38%;max-width:110px}
+/* 传送门列表：每行的编号标签和文字样式。 */
+#mpRoot #mpPortal .mp-portal-tag{background:#3b586e;color:#bddde3;border:1px solid #7895a8;font:bold 14px monospace;padding:7px;border-radius:4px}
+#mpRoot #mpPortal .mp-portal-text b{color:var(--paper);font-size:14px}
+#mpRoot #mpPortal .mp-portal-text span,#mpRoot #mpPortal .mp-portal-go{font-size:12px}
+#mpRoot #mpPortal .mp-portal-row:hover .mp-portal-tag{background:#eab875;color:var(--night)}
+body #mpRoot :is(#mpBoard,#mpNotice,#mpForum){padding:0;overflow:hidden}
+body #mpRoot :is(#mpBoard,#mpNotice,#mpForum):before,body #mpRoot :is(#mpBoard,#mpNotice,#mpForum):after{display:none}
+#mpRoot #mpTopBtns :is(#mpNoticeDot,#mpUnread){position:static}
+#mpRoot #mpTopBtns button[data-tip]{font-size:13px}
+/* 单机模式的“退出 / 去食堂”按钮皮肤。 */
+#mpRoot :is(#mpSoloExit,#mpSoloCanteen){
+ background:var(--academy);color:var(--paper);border:2px solid var(--rim);box-shadow:var(--frame);border-radius:6px;font-weight:bold}
+#mpRoot #mpSoloExit{bottom:125px}
+#mpRoot #mpSoloCanteen{bottom:172px}
+body:has(#mpSoloExit:not([hidden])) #mpRoot #campusMap{display:flex!important}
+body:has(#mpSoloExit:not([hidden])) #mpRoot #campusDock{display:flex!important}
+body:has(#mpSoloExit:not([hidden])) #mpRoot #campusMore{display:none}
+/* 打开小游戏抽屉（body.ctr-on）时：个人中心下移、缩放按钮上移、工具栏隐藏。 */
+body.ctr-on #mpRoot #mpSelf{top:76px}
+body.ctr-on #mpRoot #campusMap{top:12px;border-radius:8px}
+body.ctr-on #mpRoot #campusTools{display:none}
+#mpRoot :is(#mpAuthShade,#mpLookShade,#mpProfileShade,#mpReportShade){z-index:51}
+body #mpRoot #mpStatus{z-index:53}
+body #mpRoot #mpStatus[hidden]{display:none}
+@media(max-width:760px),(max-height:570px){
+/* 窄屏/矮屏下桌面皮肤的位置微调：顶栏、地图、社交按钮、底部 Dock、单机按钮、聊天标题换行。 */
+ body:has(#mpMobileTools:not([hidden])) #hud,body #hud{top:calc(9px + env(safe-area-inset-top));height:40px;min-width:158px;padding:4px 7px}
+ #mpRoot #campusMap{top:calc(46px + env(safe-area-inset-top));min-width:158px}
+ #mpRoot #campusMap button[data-tip]{padding:0}
+ #campusClock{font-size:12px;padding-left:6px}
+ body #hud #campusLocation{font-size:12px;max-width:30vw}
+ #mpRoot #campusSocial{top:70px}
+ #mpRoot #campusSocial button[data-tip]{padding:0 3px;gap:2px}
+ #mpRoot #campusSocial svg{width:20px}
+ #mpRoot #mpSelf .mp-self-name:after{letter-spacing:0;font-size:11px}
+ #mpRoot #campusDock{bottom:calc(24px + env(safe-area-inset-bottom));right:50%;transform:translateX(50%)}
+ #mpRoot #mpSoloExit{left:65px;bottom:148px}
+ #mpRoot #mpSoloCanteen{left:65px;bottom:196px}
+ body #mpRoot #mpChat .mp-head{gap:5px;padding:6px;flex-wrap:wrap}
+ #mpRoot #mpChatTitle{min-width:70px}
+}
+/* 公告/论坛/留言板列表的左右留白，以及发帖栏、聊天关闭按钮的细节。 */
+#mpRoot :is(#mpNoticeList,#mpForumList,#mpBoardList){padding-inline:12px}
+#mpRoot #mpBoard .mp-compose,#mpRoot #mpForum .mp-forum-bar{padding:10px 12px}
+#mpRoot #mpChatClose{border:1px solid #b2cdd5;border-radius:4px;padding:4px;white-space:nowrap}
+#mpRoot:has(#mpChat:not([hidden])) #campusSocial #mpChatToggle{background:#c4dedf;color:var(--night)}
+#mpRoot #mpAuthError:empty{display:none}
+#mpRoot #mpAuth #mpSolo{margin-top:14px}
+#mpRoot #mpAuth .mp-auth-main{padding:20px}
+#mpRoot #mpSelf:hover,#mpRoot #mpMobileTools:hover{filter:brightness(1.09)}
+#mpRoot #campusMap button[aria-expanded=true]:before{display:none}
+#mpRoot #campusDock button[aria-expanded=true]:before{display:none}
+body #mpRoot #mpStatus{max-width:85vw;width:max-content}
+body #mpRoot #mpStatus:not([hidden])~#campusZone{visibility:hidden}
+/* 很矮的屏幕（高度 ≤470px）：各种面板改居中显示、宽度不超过 94vw、内部可滚动。 */
+@media(max-height:470px){body #mpRoot :is(#mpBoard,#mpNotice,#mpForum,#mpTask,#mpPortal,#mpOnline,#mpPulse,#mpChat,#mpChatList){width:min(480px,94vw);left:50%;transform:translateX(-50%);top:4dvh;max-height:90dvh;overflow:auto}}
+
+/* 地图上悬浮的地名标签，以及小游戏/登录时隐藏它的规则。 */
+#wrap #campusNameplate{position:absolute;top:50%;left:50%;translate:-50% -100%;pointer-events:none;white-space:nowrap;font:700 14px/21px "Microsoft YaHei",sans-serif;padding:1px 9px;color:#fff9df;background:#213545f2;border:1px solid #7895a8;border-radius:4px;box-shadow:0 2px #102431b3}
+#campusNameplate small{color:#bddde3;font:700 12px monospace}
+body.ctr-on #campusNameplate,body:has(#mpAuthShade:not([hidden])) #campusNameplate{display:none}
+/* 场景里的对话气泡、交互提示和对话框统一成深色夜蓝皮肤。 */
+body :is(#tip,#ctip,#atip,#dtip,#toast,#dlg){background:var(--night);border:2px solid var(--rim);box-shadow:var(--frame);border-radius:6px;color:var(--paper);font-family:"Microsoft YaHei",sans-serif}
+body :is(#tip,#ctip,#atip,#dtip){padding:5px 9px;font-size:13px;translate:0 -36px}
+body :is(#tip,#ctip,#atip,#dtip) b{padding:1px 5px;border-radius:3px;background:#eab875;color:var(--night)}
+body #dlgT{background:var(--academy);color:var(--paper);font-size:15px;padding:10px 14px}
+body #dlgIn{background:#1c2e3e;color:white;border:1px solid #7895a8}
+@media(min-width:761px){body #dlg{bottom:124px}}
+
+
+/* 登录页的校名签和像素校门 */
+#mpRoot #mpAuth h2 + p{display:inline-block;background:var(--grain),var(--paper);color:var(--bjtu-blue);font-weight:700;line-height:1.65;padding:3px 9px;border-left:5px solid var(--bjtu-blue);box-shadow:0 2px #152533;margin:4px 0 14px}
+#mpRoot #mpAuth .campus-sky path:first-child{fill:#587488}
+#mpRoot #mpAuth .campus-sky path:nth-child(5){fill:#233649}
+#mpRoot #mpSelf{background:repeating-linear-gradient(135deg,#ffffff06 0 2px,transparent 2px 6px) right bottom/36px 100% no-repeat,var(--academy)}
+#mpRoot #campusSocial #mpOnlineToggle{border-left:1px solid #7895a8;border-radius:0 4px 4px 0}
+#mpRoot #campusDock button[data-tip]:not([aria-expanded=true]):hover{box-shadow:inset 0 3px #fff8e2,inset 0 -4px #cfa76b,0 2px var(--rim)}
+#mpRoot #campusTray #zoom input::-webkit-slider-thumb{background:#eab875;border-color:#765734}
+}

@@ -17,11 +17,13 @@
      2. 同一个应用 30 秒内只报一次（抽屉关了又开、来回切不灌水）；
      3. 没登录（没有 mpToken）就不报，服务端也会再挡一次。
    ========================================================================== */
+// 整体自执行：监听抽屉 iframe 的 src 变化，把「谁打开了哪个小应用」上报后台做日活统计
 (function () {
   "use strict";
 
   // 顺序有讲究：先长后短，否则 "/xbg" 会把 "/xbg/xxx" 抢走（这里两者同一个键，无所谓，
   // 但躲猫猫的两种入口必须都列全）。
+  // 路径前缀到应用标识的映射表（按 iframe 的 pathname 前缀匹配）
   var RULES = [
     ["/game/duo1/", "duo1"],
     ["/duo1/", "duo1"],
@@ -31,8 +33,10 @@
     ["/agent", "algogo"],
     ["/algo", "algogo"]
   ];
+  // 记录上次上报的应用和时间，用于同一应用 30 秒内的去重
   var lastSent = { at: 0, app: "" };
 
+  // 把 iframe 的 src 解析成应用标识，识别不了或 about:blank 时返回空串
   function appOf(src) {
     if (!src || src === "about:blank") return "";
     var path = src;
@@ -43,6 +47,7 @@
     return "";
   }
 
+  // 上报一次应用打开事件：30 秒去重、未登录（无 mpToken）不报，所有异常自行吞掉
   function send(app) {
     if (!app) return;
     var now = Date.now();
@@ -61,6 +66,7 @@
     } catch (e) {}
   }
 
+  // 找到抽屉 iframe 后先补报一次当前 src，再用 MutationObserver 持续监听 src 变化
   function start() {
     var frame = document.getElementById("ctrF");
     if (!frame) return false;
@@ -78,6 +84,7 @@
   }
 
   // 地图主脚本先跑、抽屉 iframe 后出现，所以等到 DOM 就绪再挂；实在没有就等着。
+  // 启动入口：等待地图抽屉 iframe 出现后再挂监听，最多重试 40 次（约 20 秒）
   function boot() {
     if (start()) return;
     var tries = 0;
@@ -86,6 +93,7 @@
     }, 500);
   }
 
+  // DOM 尚未就绪时等 DOMContentLoaded，否则立即启动
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", boot);
   } else {

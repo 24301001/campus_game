@@ -1,18 +1,27 @@
 /* 照片 → 形象完全在浏览器处理：定位脸、分区取色并拼装像素部件。
    认不出脸时会用默认脸框和可手动调整的配方。服务端只保存 look，不接收照片。 */
 (() => {
+  /* 默认形象配方：照片识别失败或字段非法时的兜底值（肤色/脸型/发型/发色/五官/上衣/裤子/配饰/书包）。 */
   const fallback = {special:'',skin:'#e0ae87',faceShape:'round',hairStyle:'short',hairColor:'#3c291f',eye:'round',eyeColor:'#238d9a',mouth:'soft',cloth:'#f1f0ea',clothAlt:'#293944',clothPattern:'stripe',pants:'#3d5274',acc:'none',accColor:'#b67a56',packColor:'#b4552f'};
+  /* 上一版默认配方：isDefault 判定“未改过的默认形象”时一并比对，兼容老存档。 */
   const previousFallback = {skin:'#f2c9a0',faceShape:'round',hairStyle:'short',hairColor:'#30251e',eye:'round',eyeColor:'#332a2b',mouth:'soft',cloth:'#c94954',clothAlt:'#f3eee7',clothPattern:'solid',pants:'#38516d',acc:'none',accColor:'#b67a56'};
+  /* 最初版默认配方（字段较少）：同样用于 isDefault 的历史兼容比对。 */
   const oldFallback = {skin:'#e9bb92',hairStyle:'short',hairColor:'#241d1a',eye:'round',cloth:'#3f6ea8',pants:'#454c5a',acc:'none'};
+  /* 精灵画布缓存：key 由配方/方向/步态组成，超过 768 条整体清空，防止内存无限增长。 */
   const cache = new Map();
+  // 把 [r,g,b] 数值数组转成 #rrggbb 十六进制颜色（自动钳制到 0~255）。
   const hex = ([r,g,b]) => '#' + [r,g,b].map(x => Math.max(0,Math.min(255,Math.round(x))).toString(16).padStart(2,'0')).join('');
+  // 把 #rrggbb 颜色解析回 [r,g,b] 数组。
   const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+  // 计算两个 RGB 颜色在三维色空间里的欧氏距离，用于判断颜色是否相近。
   const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
   /* 提亮偏暖、压暗偏冷（地图 shade 同一条式子）：中性灰的加减在像素画里会让衣服发脏，
      高光往暖、阴影往冷才有体积感。 */
+  // 按系数 k 给颜色做暖色提亮(k>0)或冷色压暗(k<0)，返回新的十六进制颜色。
   const shade=(h,k)=>{const c=rgb(h);return hex(k>=0
     ? [c[0]+(255-c[0])*k, c[1]+(255-c[1])*k*0.93, c[2]+(255-c[2])*k*0.80]
     : [c[0]*(1+k*1.08), c[1]*(1+k), c[2]*(1+k*0.86)]);};
+  // 规范化形象配方：以 fallback 为底，剔除非法颜色/枚举值，保证下游拿到的字段都合法。
   const norm = value => {
     const v=value&&typeof value==='object'?value:{};
     const result={...fallback};
@@ -21,12 +30,13 @@
     if(['square','round'].includes(v.faceShape))result.faceShape=v.faceShape;
     if(['round','narrow','dot'].includes(v.eye))result.eye=v.eye;
     if(['soft','smile'].includes(v.mouth))result.mouth=v.mouth;
-    if(['none','glasses','cap','scarf'].includes(v.acc))result.acc=v.acc;
+    if(['none','glasses','cap','scarf','santa'].includes(v.acc))result.acc=v.acc;
     if(['solid','stripe'].includes(v.clothPattern))result.clothPattern=v.clothPattern;
     /* 特殊皮肤：固定成品形象，不吃任何形象配方（2026-11-25）。 */
     if(/^(pony(-(pp|aj|fs|ra|rd))?|conan|conan2|ran|ai|shin|masao|nene|bo|kazama|kazama2|peppa|shin2|aiai|nk)$/.test(v.special))result.special=v.special;
     return result;
   };
+  // 判断配方是否与任一历史默认配方等价（JSON 比对），用于区分“没捏过脸”的默认形象。
   const isDefault = value => [fallback,previousFallback,oldFallback].some(v=>JSON.stringify(norm(value))===JSON.stringify(norm(v)));
   /* 骨架照搬地图自带的 buildChar（像素校园_全校地图.html 第 4710 行起）：4.3 头身 ——
      头 6 行（第 1..6 行）· 颈 1 行 · 躯干 9 行（8..16）· 腿 8 行（17..24）· 鞋 2 行（25..26），
@@ -34,6 +44,7 @@
      ⚠️ 以前这套 look 是自己一套 8 行大头 + 2×2 眼白的画法，玩家往街上一站就和地图上
         所有 NPC 不像同一种人（头大一号、眼大两号、还没有收边）—— 这是"形象很怪"的根因。
      ⚠️ 五官一律以 HY（会随走路起伏）为基准，不能用绝对行号，否则抬身那一帧脸会散。 */
+  /* 步态帧表：6 帧（0..3 走路、4..5 站立），字段含义 m 镜/步相位、fl 抬脚、spread 跨开、bob 身体起伏、sw 摆臂。 */
   const GAIT = [
     { m: 1, fl: 2, spread: 1, bob: 0, sw: 0 },
     { m: 0, fl: 2, spread: 0, bob: 1, sw: 1 },
@@ -44,9 +55,11 @@
   ];
   /* 自动描边：不用纯黑（像素画里太硬显脏），取相邻实心像素的颜色压暗补 1px 收边 ——
      头发的边=更黑的头发、袖子的边=更深的蓝。和地图 outlineSprite 同一口径。 */
+  // 给画布上的精灵自动描 1px 彩色描边：用相邻实心像素颜色乘 k 压暗，填到透明边缘像素上。
   function outlineSprite(c, k) {
     const g = c.getContext('2d'), W = c.width, H = c.height;
     const d = g.getImageData(0, 0, W, H).data;
+    // 取 (x,y) 处实心像素（alpha>40）的 RGBA 起始下标，越界或透明返回 -1。
     const src = (x, y) => (x >= 0 && y >= 0 && x < W && y < H && d[(y * W + x) * 4 + 3] > 40) ? (y * W + x) * 4 : -1;
     const NB = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     const edge = [];
@@ -62,6 +75,7 @@
   }
   /* 接地影：分几层由深到浅的像素椭圆叠在一起（地图 shadowBlob 同一口径），
      比一个实心椭圆柔和，也不会有抗锯齿的灰边。 */
+  // 在画布 g 上以 (bx,by) 为中心画分层的像素椭圆接地影（rx/ry 半径、alpha 总透明度、layers 层数）。
   function shadowBlob(g, bx, by, rx, ry, alpha, layers) {
     const L = layers || 4, step = alpha / L;
     for (let i = L; i >= 1; i--) {
@@ -75,8 +89,10 @@
       }
     }
   }
+  // 按配方 look 绘制 18×30 像素小人：dir 朝向、step 步态帧、crouched 蹲姿；先画头/身/腿，再叠发型与配饰，最后描边加影子。
   function paint(look, dir, step, crouched, pose) {
-    const v = norm(look), c = document.createElement('canvas'); c.width = 18; c.height = 30;
+    const v = norm(look), c = document.createElement('canvas'); c.width = 18; c.height = v.acc==='santa'?36:30;
+    if(v.acc==='santa')c.getContext('2d').translate(0,6);
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     const side = dir === 'left' || dir === 'right', back = dir === 'up', flip = dir === 'right';
     const C = {
@@ -89,7 +105,9 @@
       pack: v.packColor, packL: shade(v.packColor,.18), packD: shade(v.packColor,-.24),   // 与地图 A2 同款书包：进图后 silhouette 才对得上
       tie: shade(v.cloth, .30)
     };
+    // 画实心矩形；朝右(flip)时按 x 做水平镜像，宽或高非正直接跳过。
     function px(x, y, w, h, col) { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(flip ? 18 - x - w : x, y, w, h) } }
+    // 画实心矩形但不做镜像，用于不需要翻转的固定坐标绘制。
     function pxr(x, y, w, h, col) { if (w > 0 && h > 0) { g.fillStyle = col; g.fillRect(x, y, w, h) } }
     const cx = 9, HW = 10, H2 = 5, HH = 9, FACE = 4, SHOE_TOP = 25;
     const F = crouched ? { m: 0, fl: 0, spread: 0, bob: 0, sw: 0 } : (GAIT[step] || GAIT[4]);
@@ -102,6 +120,7 @@
     const EY = HY + 6; // 眼睛下沿离脸的下边界只留 1 行（参考图就是这样），上排睫毛在第 6 行
 
     /* ---------- 躯干：肩宽 9 → 腰宽 7 → 衣摆压实腰线（逐格照搬 buildChar 的 torso） ---------- */
+    // 画正面/背面躯干：肩宽 9 收腰到 7，含受光/背光面、前襟、口袋线、背面书包与条纹。
     function torsoFront() {
       px(cx - 4, ty, 9, 1, C.coatL);                               // 肩顶受光
       const chest = Math.max(2, TORSO - 3);
@@ -127,6 +146,7 @@
       }
       if (v.clothPattern === 'stripe' && !back) for (let r = ty + 2; r < ty + TORSO - 1; r += 3) { px(cx - 4, r, 9, 1, v.clothAlt); px(cx - 6, r + 1, 2, 1, v.clothAlt); px(cx + 5, r + 1, 2, 1, v.clothAlt) }
     }
+    // 画正面/背面双臂与手：左右臂随步态上下错开摆动。
     function armsFront() {
       const aL = ty + 1 + F.sw, aR = ty + 1 + ((step === 4 || crouched) ? 0 : (F.sw ? 0 : 1));
       px(cx - 6, aL, 2, ARMR, back ? C.coat : C.coatL); px(cx - 6, aL + ((ARMR / 2) | 0), 1, 1, C.coatD);
@@ -134,7 +154,9 @@
       px(cx + 5, aR, 2, ARMR, C.coatD); px(cx + 6, aR + ((ARMR / 2) | 0), 1, 1, C.hairD);
       px(cx + 5, aR + ARMR, 2, 2, C.skinD);
     }
+    // 画正面双腿与鞋：按步态帧决定两腿是否跨开、抬脚以及左右明暗。
     function legsFront() {
+      // 画一条正面腿：大腿到膝盖、小腿到鞋、鞋宽 4 格，up 为抬脚像素。
       function one(x, shx, edge, edgeCol, up) {
         const knee = KNEE - up, bot = SHOE_TOP - up;
         /* 大腿定长到 KNEE-1，小腿从 knee 起严丝合缝（照 buildChar.legs）：
@@ -150,6 +172,7 @@
       one(cx + 1 + d, cx + 1 + d, 2, C.pantD, F.fl === 2 ? 1 : 0);
     }
     /* ---------- 侧视：厚度 6px，前臂摆到身前，两条腿靠横向错位表达迈步 ---------- */
+    // 画侧视躯干与背包：厚度 6px，含领口、背包、条纹以及以肩为圆心摆动的近侧手臂。
     function bodySide() {
       px(cx - 3, ty, 6, 1, C.coatL); px(cx - 3, ty + 1, 6, TORSO - 1, C.coat);
       if (!crouched) px(cx - 3, ty + 1, 2, 1, C.coatL);          // side collar
@@ -168,10 +191,12 @@
       for (let i = 0; i < ARMR; i++) px(cx - 3 + sgn * Math.round(Math.abs(swing) * i / ARMR), ty + 2 + i, 2, 1, C.coatL);
       px(cx - 3 + swing, ty + 2 + ARMR, 2, 2, C.skin);
     }
+    // 画侧视双腿：按步态相位组合前后腿的上下位置与鞋位，表现一条腿支撑、一条腿迈过。
     function legsSide() {
       // One foot plants while the other passes one pixel above the ground.
       // The old passing frames drew both legs and both shoes on the same
       // columns, which looked like a rigid figure sliding across the map.
+      // 画侧视一条腿：upper/lower 为大腿/小腿列，shoe 为鞋列，raised 抬起 1px，light 决定受光侧。
       function leg(upper, lower, shoe, raised, light) {
         const foot = SHOE_TOP - (raised ? 1 : 0);
         px(upper, ly, 3, KNEE - ly, C.pant);
@@ -207,6 +232,7 @@
        ⚠️ 试过点一格 55% 白做"眼神光"：18×30 上读起来是眼睛顶上顶了颗白点 = 眉毛/反光，
           而且眼镜上沿（中性灰）和它亮度几乎一样，一戴眼镜圆眼就糊回豆豆眼。
           圆眼靠**高度**赢，不靠高光。 */
+    // 画正面 2×2 双眼：上排虹膜、下排外侧白高光与内侧暗瞳孔，左右对称。
     function eyesFront() {
       /* 九张参考的统一画法：每只眼 2×2 共四个色块，**四个块全是眼睛，没有眉毛**。
          上排两格＝虹膜；下排外侧＝纯白高光，下排内侧＝压暗一档的虹膜（瞳孔）。
@@ -218,15 +244,18 @@
       px(R, EY, 1, 1, C.eye); px(R + 1, EY, 1, 1, hi);
       px(R, EY + 1, 1, 1, lo); px(R + 1, EY + 1, 1, 1, '#ffffff');
     }
+    // 画侧视单只 2×2 眼睛：前下角白高光、后下角瞳孔。
     function eyesSide() {
       /* 侧视只有一只 2×2 眼；前侧下角白，后侧下角瞳孔，上排两格虹膜。 */
       const L = cx - 3, hi = shade(C.eye, .18), lo = shade(C.eye, -.22);
       px(L, EY, 1, 1, hi); px(L + 1, EY, 1, 1, C.eye);
       px(L, EY + 1, 1, 1, '#ffffff'); px(L + 1, EY + 1, 1, 1, lo);
     }
+    // 预留的圆眼上排补画钩子，目前为空实现（2×2 眼已在 eyesFront/eyesSide 里一次画完）。
     function eyesTop() { /* 2×2 已在 eyesFront/eyesSide 里一次画完 */ }
     /* 发顶 = 10×4 的方块色块阵（不是一条亮带）：4 档明暗，
        左上受光、右下压暗，中间夹几块深色断点 —— 参考图的头发就是这种“块很碎、色很多”的拼法。 */
+    // 画 10×4 的发顶块状色块阵：4 档明暗、上窄下宽的轮廓和几处高光/压暗断点。
     function hairMass(y0) {
       const T = [C.hairD, C.hairM, C.hair, C.hairL, C.hairXL];
       /* 头不是纯方块：上面两行比下面窄 2 格（左右各缩 1 格），到第 2 行再向外踏出 1 格。
@@ -240,6 +269,7 @@
       px(cx - H2 + 1, y0 + 3, 1, 1, T[0]);                      // 左下压暗
       px(cx + H2 - 2, y0 + 2, 1, 2, T[0]);                      // 右侧压暗
     }
+    // 画正面头部与五官：发顶、鬓发、脸、刘海、眉块、眼睛、腮红与脖子。
     function headFront() {
       /* 头是上窄下宽的块：顶部 8 格，第 2 行踏出到 10 格；下部再往脖子收。
          第 4 行整条刘海（故意留 2 格脸色的缺口，做非齐刘海）；
@@ -276,6 +306,7 @@
       px(cx + H2 - 2, HY + 8, 1, 1, cheek);
       px(cx - 1, HY + 8, 2, 1, shade(C.skin, -.35));
     }
+    // 画背面头部：整头头发、后脑暗块、发旋高光与脖子（后脑勺视角）。
     function headBack() {
       hairMass(HY);
       px(cx - H2, HY + 4, HW, 4, C.hair);                       // 第 4..7 行：10 格宽
@@ -288,6 +319,7 @@
       px(cx + H2 - 2, HY + 8, 1, 1, C.hairD);
       px(cx - 2, HY + 9, 4, 1, C.skinD);                        // 脖子 x=7..10，发梢用 1.4 倍大块单独叠
     }
+    // 画侧视头部：前脸、后脑头发、刘海、眉块、侧眼与脖子。
     function headSide() {
       hairMass(HY);
       px(cx - H2, HY + 4, 6, 4, C.skin);                        // 前侧脸第 4..7 行
@@ -320,6 +352,7 @@
     /* 中发/长发＝脑后**一根**辫子，中发短、长发长；短发没有。
        头顶、鬓角、脸型三种发型完全一样，区别只有这条辫子（2026-11-25 用户口径）。
        背面看是一条 3 格宽的辫子；侧面从脑后垂下；正面从右后侧露 1 格，读得出"有辫子"。 */
+    // 画中发/长发共用的脑后辫子：len 为长度，按背面/侧面/正面分别采用不同画法。
     function braid(len) {
       const top = HY + 7;                    // 从后脑下部开始垂，不占发顶
       for (let i = 0; i < len; i++) {
@@ -372,6 +405,7 @@
       /* 双马尾：两束各 2 列宽，扎在耳下（第 HY+3 行）往下垂，压在袖子上方。
          贴头那列用主色、外侧那列压暗，两束才不会和脑袋糊成一片（连成一片就成头盔）。 */
       const LN = 8, top = HY + 3;
+      // 画一束双马尾：inner 贴头列用主色、outer 外侧列压暗，发尾两行压暗、顶部画扎带。
       const one = (outer, inner) => {
         px(inner, top, 1, LN, C.hair);
         px(outer, top, 1, LN, C.hairD);
@@ -404,6 +438,16 @@
       }
       if (side) eyesSide(); else eyesFront();   // 大眼整只重画在镜框之上，否则上排被镜框盖掉
     }
+    if (v.acc==='santa') {
+      const rows=['.....rrrr....','....hrrrrrr..','...hrrrrddrr.','..hrrrrd..dr.','.hrrrrrrd..o.','rrrrrrrrrd...'];
+      const wool='#fff9e9', ice='#c8dce6';
+      const colors={r:'#da233d',h:'#ff6856',d:'#a41935',o:ice};
+      const hat=(x,y,w,h,c)=>px(back?2*cx-x-w:x,y,w,h,c);
+      rows.forEach((r,j)=>[...r].forEach((v,i)=>{if(colors[v])hat(cx-5+i,HY-5+j,1,1,colors[v])}));
+      hat(cx-6,HY,12,1,wool);hat(cx-6,HY+1,12,1,ice);
+      hat(cx-5,HY+1,4,1,'#f5eee1');hat(cx+1,HY+1,2,1,wool);
+      hat(cx+5,HY-2,3,2,wool);hat(cx+6,HY-3,1,1,wool);hat(cx+6,HY,2,1,ice);
+    }
     if (v.acc === 'cap') {
       /* 帽檐落在发际线那一行（HY+1），**不占额头行 HY+2**：一来帽子上沿本来就该压在头发
          和皮肤的分界处，二来圆眼的眼上排正是 HY+2 —— 檐压上去三档又退回两档。 */
@@ -422,8 +466,9 @@
     /* --- 后处理：彩色描边 → 接地影（唯一一条出口，顺序不能反）---
        ⚠️ 描边必须先把变换复位；接地影必须在描边之后，否则影子会被描一圈边。
           影子的几何是地图上量出来的：足迹落在 x6..16 / y27..29 内，不会被画布硬切。 */
+    g.setTransform(1,0,0,1,0,0);
     outlineSprite(c, .45);
-    shadowBlob(g, flip ? cx - 1 : cx, 28, 5, 2, .46, 3);
+    shadowBlob(g, flip ? cx - 1 : cx, c.height-2, 5, 2, .46, 3);
     return c;
   }
   /* ---------- 特殊皮肤：小马宝莉（2026-11-25） ----------
@@ -441,8 +486,10 @@
     'pony-rd': '/mp/pony/pony-rd.png',    // 云宝（彩虹鬃毛）
   };
   /* 模块一加载就把六张表都请求下来：地图每帧都画，等第一帧用的时候再 new Image 会白一帧。 */
+  // 六张小马图片对象的预加载缓存，键为 special 值，模块加载时即开始请求。
   const ponyImgs = {};
   for (const k in PONY_SRC) { const im = new Image(); im.src = PONY_SRC[k]; ponyImgs[k] = im; }
+  // 按特殊皮肤名取对应的小马图片对象，未知或非小马时回退到暮光闪闪。
   function ponyImage(v) { return ponyImgs[v && PONY_SRC[v.special] ? v.special : 'pony']; }
   /* ---------- 同人 IP：名侦探柯南（GBA 精灵，Silverbolt 提取，署名可用） ----------
      表 331×428、一帧 33×51：0 行正面 / 1 行背面 / 2 行侧面（**朝左**），每行前 4 格是走路。 */
@@ -458,6 +505,7 @@
      整表右半从 x=132 起、每帧 16×34；小新行 y=18、风间行 y=54。 */
   const SHIN_NES_SRC = '/mp/pony/shin-nes.png';
   const shinNesImg = new Image(); shinNesImg.src = SHIN_NES_SRC;
+  // 画蜡笔小新精灵：站立用正面站姿帧，走动用侧面走路帧（右/下方向镜像）。
   function paintShin(dir, step) {
     const c = document.createElement('canvas'); c.width = 18; c.height = 30;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -475,7 +523,9 @@
   }
   /* 小新表底部的「Friends (Incomplete)」：正男 / 妮妮 / 阿呆 / 风间，每人只有一张正面像，
      没有走路帧 —— 移动时按 step 奇偶做左右镜像摆动，读起来像在原地踏。 */
+  // 小新同学（正男/妮妮/阿呆/风间）正面像在 shin.png 中的取样位置 [x, y]（每格 30×50）。
   const FRIEND_FRAME = { masao: [7, 518], nene: [46, 518], bo: [93, 518], kazama: [128, 518] };
+  // 画小新同学精灵：风间用 NES 完整走路表，其余用单张正面像做镜像摆动。
   function paintFriend(v, dir, step) {
     const c = document.createElement('canvas'); c.width = 18; c.height = 30;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -497,12 +547,16 @@
   /* ---------- 同人行走图：毛利兰 / 灰原哀（RMXP 格式，Project1 论坛同人） ----------
      128×192、一帧 32×48、4 列 4 行；行序 0 下 / 1 左 / 2 右 / 3 上，第 2 帧是站立。 */
   /* 小猪佩奇（2026-11-26）：40×48 一格，4 行（下/左/右/上）× 3 帧，走路靠脚部错位。 */
+  /* 小猪佩奇精灵表地址（带版本号破除静态资源缓存）。 */
   const PEPPA_SRC = '/mp/pony/peppa.png?v=kz7';   // 换图必须换版本号（静态资源 7 天缓存）
   const peppaImg = new Image(); peppaImg.src = PEPPA_SRC;
   /* 风间·高清（2026-11-27）：40×48 一格，4 行（下/左/右/上）× 3 帧。 */
+  /* 风间·高清精灵表地址（带版本号破除静态资源缓存）。 */
   const KZ2_SRC = '/mp/pony/kazama2.png?v=kz7';
   const kz2Img = new Image(); kz2Img.src = KZ2_SRC;
+  // 高清风间精灵表的行序映射：方向 → 行号。
   const KZ2_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  // 画高清版风间精灵：36×44 画布，从 4 行×3 帧精灵表按方向与步态取帧。
   function paintKazama2(dir, step) {
     const c = document.createElement('canvas'); c.width = 36; c.height = 44;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -512,11 +566,14 @@
     g.drawImage(kz2Img, col * 72, row * 88, 72, 88, 0, 0, 36, 44);
     return c;
   }
+  // 小猪佩奇精灵表的行序映射：方向 → 行号。
   const PEPPA_ROW = { down: 0, left: 1, right: 2, up: 3 };
   /* 《内科学》教材拟人化（2026-11-27）：56×72 一格，画布直接用 28×36（比普通角色大一圈，
      书封面的色块和书名区才放得下）。地图那边的 ax/ay 改成按图片尺寸算，见 live_map.html。 */
+  /* 《内科学》教材拟人精灵表地址（带版本号破除静态资源缓存）。 */
   const NK_SRC = '/mp/pony/nk.png?v=kz6';
   const nkImg = new Image(); nkImg.src = NK_SRC;
+  // 画《内科学》教材拟人精灵：36×44 画布，从 3 帧精灵表按方向与步态取帧。
   function paintNk(dir, step) {
     const c = document.createElement('canvas'); c.width = 36; c.height = 44;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -527,11 +584,15 @@
     return c;
   }
   /* 新版小新 / 小爱（2026-11-27）：同一套 36×44 × 3 帧的精灵表。 */
+  /* 新版小新精灵表地址（带版本号破除静态资源缓存）。 */
   const SHIN2_SRC = '/mp/pony/shin2.png?v=kz7';
   const shin2Img = new Image(); shin2Img.src = SHIN2_SRC;
+  /* 小爱精灵表地址（带版本号破除静态资源缓存）。 */
   const AIAI_SRC = '/mp/pony/aiai.png?v=kz7';
   const aiaiImg = new Image(); aiaiImg.src = AIAI_SRC;
+  // 通用三帧精灵表的行序映射：方向 → 行号。
   const SHEET_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  // 画通用 36×44 三帧精灵表（新版小新 / 小爱共用）：按方向和步态取帧。
   function paintSheet(img, dir, step) {
     const c = document.createElement('canvas'); c.width = 36; c.height = 44;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -541,6 +602,7 @@
     g.drawImage(img, col * 72, row * 88, 72, 88, 0, 0, 36, 44);
     return c;
   }
+  // 画小猪佩奇精灵：36×44 画布，从 4 方向×3 帧表取帧。
   function paintPeppa(dir, step) {
     const c = document.createElement('canvas'); c.width = 36; c.height = 44;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -550,10 +612,13 @@
     g.drawImage(peppaImg, col * 72, row * 88, 72, 88, 0, 0, 36, 44);   // 0.5 倍整数缩放
     return c;
   }
+  // RMXP 角色（小兰/灰原哀/柯南2）图片地址表与预加载缓存对象。
   const RMXP_SRC = { ran: '/mp/pony/ran.png', ai: '/mp/pony/ai.png', conan2: '/mp/pony/conan2.png' };
+  // 已预加载的 RMXP 图片对象缓存，键为 special。
   const rmxpImgs = {};
   for (const k in RMXP_SRC) { const im = new Image(); im.src = RMXP_SRC[k]; rmxpImgs[k] = im; }
   const RMXP_ROW = { down: 0, left: 1, right: 2, up: 3 };
+  // 画 RMXP 四方向四帧角色（小兰/灰原哀等）：画布 18×30，站立取第 2 帧。
   function paintRmxp(v, dir, step) {
     const c = document.createElement('canvas'); c.width = 18; c.height = 30;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -565,6 +630,7 @@
     }
     return c;
   }
+  // 画柯南 GBA 精灵：画布 18×30，侧面朝左故右向时水平镜像。
   function paintConan(dir, step) {
     const c = document.createElement('canvas'); c.width = 18; c.height = 30;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
@@ -577,12 +643,15 @@
   }
   /* ⚠️ 表是 32×32 一格（16 列 × 2 行）：0-3 背面、4-7 右、8-11 正面、12-15 左。
      文件名里的 "16x16" 指游戏内用的尺寸，不是格子尺寸——按 16 切会得到半匹马。 */
+  // 小马精灵表的起始列映射：方向 → 0/4/8/12（每方向 4 帧）。
   const PONY_DIR = { up: 0, right: 4, down: 8, left: 12 };
+  // 计算小马精灵表里某方向、某步态对应的格子 [列, 行]（每格 32×32）。
   function ponyFrame(dir, step) {
     const d = PONY_DIR[dir] ?? 8;
     const f = step >= 4 ? 0 : (step % 4);
     return [d + f, 0];
   }
+  // 画小马宝莉精灵：18×30 画布，取 16×16 帧放在 (1,11) 处。
   function paintPony(look, dir, step) {
     const v = norm(look);
     const c = document.createElement('canvas'); c.width = 18; c.height = 30;
@@ -594,6 +663,7 @@
     }
     return c;
   }
+  // 取小人 18×30 精灵画布（带缓存）：先分派各特殊皮肤/联动 IP 的绘制函数，否则走通用 paint 配方绘制。
   function sprite(look,dir='down',step=4) {
     const v=norm(look);
     if (v.special === 'nk') {
@@ -657,6 +727,7 @@
     if (!cache.has(k)) {if(cache.size>768)cache.clear();cache.set(k,paint(v,dir,step,false,''))}
     return cache.get(k);
   }
+  // 取蹲姿小人画布（带缓存）：特殊 IP 直接复用站立精灵，普通角色以 crouched=true 绘制。
   function crouch(look,dir='down',pose='pet',frame=0) {
     const v=norm(look);
     if (v.special === 'nk' || v.special === 'shin2' || v.special === 'aiai' || v.special === 'kazama2' || v.special === 'peppa' || v.special === 'conan' || v.special === 'shin' || FRIEND_FRAME[v.special] || rmxpImgs[v.special] || (v.special && v.special.startsWith('pony'))) return sprite(v,dir,4);
@@ -664,6 +735,7 @@
     if (!cache.has(k)) {if(cache.size>768)cache.clear();cache.set(k,paint(v,dir,frame,true,pose))}
     return cache.get(k);
   }
+  // 生成 24×24 头像画布：特殊 IP 用对应立绘裁切，普通角色用 displayFace 脸部特写缩放。
   function avatar(look) {
     const v=norm(look);
     const c=document.createElement('canvas');c.width=c.height=24;
@@ -695,6 +767,7 @@
     g.drawImage(src,0,0,src.width,src.height,0,0,24,24);
     return c;
   }
+  // 生成 96×96 相框式半身像：绘制底色与边框，再画正向站立小人（displaySprite 放大）。
   function portrait(look) {
     const c=document.createElement('canvas');c.width=c.height=96;
     const g=c.getContext('2d');g.imageSmoothingEnabled=false;
@@ -710,16 +783,19 @@
   }
   /* 发梢不再单独叠 1.4 格大块：中发/长发的发尾已经画在辫子末端。
      保留 drawTips 这个空函数，地图/lobby 原有的调用点不用改。 */
+  // 兼容用空函数：发梢已并入辫子绘制，保留此钩子供地图/大厅旧调用点继续调用。
   function drawTips() {}
+  // 把 18×30 精灵按 scale 整数放大成展示用画布（默认 10 倍，即 180×300）。
   function displaySprite(look, dir='down', step=4, scale=10) {
     const src = sprite(look, dir, step);
     const c = document.createElement('canvas');
-    c.width = 18 * scale; c.height = 30 * scale;
+    c.width = 18 * scale; c.height = (src.height===36?36:30) * scale;
     const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
     g.drawImage(src, 0, 0, c.width, c.height);
     drawTips(g, look, 0, 0, scale);
     return c;
   }
+  // 生成 10×10（乘 scale）脸部特写画布：特殊 IP 用对应图，普通角色从正面精灵裁脸部区域放大。
   function displayFace(look, scale=10) {
     const v = norm(look);
     const c = document.createElement('canvas');
@@ -749,10 +825,12 @@
       return c;
     }
     const src = sprite(look, 'down', 4);
-    g.drawImage(src, 4, 1, 10, 10, 0, 0, c.width, c.height);
+    if(v.acc==='santa')g.drawImage(src,1,0,17,17,0,0,c.width,c.height);
+    else g.drawImage(src, 4, 1, 10, 10, 0, 0, c.width, c.height);
     drawTips(g, look, -4 * scale, -1 * scale, scale);
     return c;
   }
+  // 在 128×128 采样图中按归一化区间 [x1,y1]~[x2,y2] 每 2px 取色，可按 filter 过滤，返回各通道中位数颜色。
   function sample(data,x1,y1,x2,y2,filter) {
     const out=[];
     for(let y=Math.max(0,Math.floor(y1*128));y<Math.min(128,Math.floor(y2*128));y+=2)
@@ -761,11 +839,13 @@
         if (!filter || filter(col)) out.push(col);
       }
     if (!out.length) return null;
+    // 取数组排序后的中位数（按元素个数右移一位取中间值）。
     const mid=a=>a.sort((a,b)=>a-b)[a.length>>1];
     return [0,1,2].map(i=>mid(out.map(c=>c[i])));
   }
   /* [QODER-FIX #4] 取“最常见颜色”而不是中位数：照片里的背景/阴影会把中位数拉灰，
      分桶投票后再平均，衣服、头发、裤子都更接近照片主色。 */
+  // 统计颜色列表的主色：按每通道高 4 位分桶投票，取像素最多的桶求平均并转成十六进制，空列表返回 fallbackColor。
   function dominant(list, fallbackColor) {
     if (!list || !list.length) return fallbackColor;
     const bins=new Map();
@@ -780,8 +860,10 @@
   /* [QODER-FIX #4-v2] 用连通域找脸：只有成片、位于画面中上部、宽高比例像脸的肤色块才算脸。
      老算法按“行投影”分组，背景里的土路、树干、墙面颜色接近肤色时会被连成一大块，
      导致脸框变成 90×70，后面的头发/衣服全采到背景上。 */
+  // 用连通域在 128×128 照片里定位脸部矩形：筛选皮肤色块的大小/宽高比/位置并打分，再把上下被切开的脸块合并。
   function locateFace(data,skinTest){
     const W=128,seen=new Uint8Array(W*W),queue=new Int32Array(W*W);
+    // 判断 (x,y) 像素是否满足肤色判定函数 skinTest。
     const isSkin=(x,y)=>{const i=(y*W+x)*4;return skinTest([data[i],data[i+1],data[i+2]])};
     let best=null;
     const comps=[];
@@ -828,7 +910,9 @@
   }
   /* [QODER-FIX #4-v2] 上衣：取下巴正下方、身体中段的像素，排除肤色和头发后做主色投票；
      两个色团都占 28% 以上且色差明显时才判成条纹，避免阴影被误判成条纹。 */
+  // 从照片下巴下方的身体区域提取上衣颜色与主/辅色团，输出上衣配方（并判断是否条纹）。
   function shirtFromPhoto(data,face,skinTest,hairRgb){
+    // 计算颜色亮度（Rec.601 加权），用于按明暗筛选和排序像素。
     const luma=c=>c[0]*.21+c[1]*.72+c[2]*.07;
     const x1=Math.max(0,Math.floor(face.x+face.w*.05)),x2=Math.min(128,Math.ceil(face.x+face.w*.95));
     const y1=Math.min(126,Math.floor(face.y+face.h*.96)),y2=Math.min(128,Math.ceil(Math.max(y1+14,face.y+face.h*1.5)));
@@ -842,6 +926,7 @@
       colors.push(col);
     }
     if(colors.length<12)return {cloth:fallback.cloth,clothAlt:fallback.clothAlt,clothPattern:'solid'};
+    // 求一组颜色的 RGB 平均值。
     const avg=list=>[0,1,2].map(i=>list.reduce((s,c)=>s+c[i],0)/list.length);
     const sorted=[...colors].sort((a,b)=>luma(a)-luma(b));
     let lo=sorted[Math.floor(sorted.length*.25)],hi=sorted[Math.floor(sorted.length*.75)];
@@ -865,6 +950,7 @@
   }
   /* [QODER-FIX #4/#14] 从照片下半身取裤子的主色；只有真的采到有饱和度的像素才用，
      否则保留默认色，避免把背景墙或上衣下摆误当裤子。 */
+  // 从照片下半身区域提取裤子主色，样本不足或无饱和度时回退默认裤子色。
   function pantsFromPhoto(data,face,skinTest){
     const x1=Math.max(0,Math.floor(face.x-face.w*.55)),x2=Math.min(128,Math.ceil(face.x+face.w*1.55));
     const y1=Math.min(126,Math.floor(face.y+face.h*2.0));
@@ -878,6 +964,7 @@
     if(colors.length<12)return rgb(fallback.pants);
     return rgb(dominant(colors,hex(rgb(fallback.pants))));
   }
+  // 异步解析用户上传的照片：缩放到 128×128 后定位脸、取肤色/发色/发型/上衣/裤子并猜测是否戴眼镜，输出完整形象配方。
   async function fromPhoto(file) {
     if (!file || !file.type.startsWith('image/')) throw Error('请选择照片文件');
     if (file.size > 10 * 1024 * 1024) throw Error('照片不能超过 10 MB');
@@ -889,15 +976,19 @@
     g.fillStyle='#ececf0';g.fillRect(0,0,128,128);
     g.drawImage(bitmap,0,0,bitmap.width,bitmap.height,(128-dw)/2,(128-dh)/2,dw,dh);bitmap.close?.();
     const data=g.getImageData(0,0,128,128).data;
+    // 肤色判定：红>绿>蓝且比例落在合理区间，避免把背景误判成皮肤。
     const skinTest=([r,gr,b])=>r>50 && gr>38 && b>26 && r/gr>1.04 && r/gr<1.85 && gr/b>.85 && gr/b<1.8 && r-b>8;
+    // 本地亮度计算函数（与 shirtFromPhoto 同一口径），用于头发与眼镜像素筛选。
     const luma=c=>c[0]*.21+c[1]*.72+c[2]*.07;
     const face=locateFace(data,skinTest)||{x:46,y:40,w:36,h:43};
+    // 把 128 像素坐标区间转成归一化比例后调用 sample 取中位色，供脸部肤色采样使用。
     const region=(x1,y1,x2,y2,filter)=>sample(data,x1/128,y1/128,x2/128,y2/128,filter);
     const skin=region(face.x+face.w*.22,face.y+face.h*.38,face.x+face.w*.78,face.y+face.h*.76,skinTest)||rgb(fallback.skin);
     /* [QODER-FIX #4-v2] 头发只从“额头正上方窄带 + 两颊外侧”取像素，并要求：
        不是肤色、不是画布留白、亮度不太高、不是绿色背景。再投票取主色。
        旧版取“脸上方一大片”，树林/墙面常被当成头发（曾出现橄榄绿头发）。 */
     const hairPixels=[];
+    // 在矩形区域内采集候选头发像素：排除肤色、留白、过亮与绿色背景后加入 hairPixels。
     const pushHair=(x0,y0,x1,y1,top=false)=>{
       for(let y=Math.max(0,Math.floor(y0));y<Math.min(128,Math.floor(y1));y+=2)
         for(let x=Math.max(0,Math.floor(x0));x<Math.min(128,Math.floor(x1));x+=2){
@@ -918,6 +1009,7 @@
     const darkHair=hairPixels.slice().sort((a,b)=>luma(a)-luma(b)).slice(0,Math.max(8,Math.ceil(hairPixels.length*.55)));
     const hairHex=dominant(darkHair.length?darkHair:hairPixels,hex(rgb(fallback.hairColor)));
     const hairRgb=rgb(hairHex);
+    // 统计脸部下方左右区间内“像头发颜色”的像素占比，用于推断长/中/短/马尾发型。
     const share=(a,b)=>{
       let match=0,total=0;
       for(let y=Math.max(0,Math.floor(face.y+face.h*.55));y<Math.min(128,Math.floor(face.y+face.h*.87));y+=2)
@@ -939,6 +1031,7 @@
     // one side does not turn into a false eyeglass frame.
     let glassesRows=0;
     for(let y=Math.floor(face.y+face.h*.25);y<Math.floor(face.y+face.h*.60);y++){
+      // 计算某一行脸部横向区间 [a,b] 内暗色像素所占比例，用于检测眼镜镜片暗带。
       const density=(a,b)=>{let dark=0,total=0;for(let x=Math.floor(face.x+face.w*a);x<Math.ceil(face.x+face.w*b);x++){
         const i=(y*128+x)*4;if(i<0||i+2>=data.length)continue;
         total++;if(luma([data[i],data[i+1],data[i+2]])<125)dark++;
@@ -949,5 +1042,6 @@
     const paintedSkin=[skin[0]+35,skin[1]+22,skin[2]+5];
     return {...fallback,skin:hex(paintedSkin),hairColor:hairHex,...shirt,pants:hex(pantsRgb),hairStyle,acc:glassesRows>=2?'glasses':'none',accColor:glassesRows>=2?'#777a83':fallback.accColor};
   }
+  /* 对外暴露接口：fallback 默认配方，norm 规范化，isDefault 判默认，sprite/crouch 取精灵，avatar/portrait 头像，displaySprite/displayFace 放大展示，fromPhoto 照片生成配方。 */
   window.MPLook={fallback,norm,isDefault,sprite,crouch,avatar,portrait,fromPhoto,displaySprite,displayFace,drawTips};
 })();

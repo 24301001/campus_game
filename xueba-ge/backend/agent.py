@@ -54,6 +54,25 @@ def wants_past_papers(question: str) -> bool:
     return bool(_WANTS_PAPERS.search(q))
 
 
+# 「凭一般知识出题」：用户明确不要卷子、要直接出题。
+# 为什么必须由代码判定、不能交给模型：上一轮找不到卷子时系统会给一句"两条路"（见
+# _no_paper_say），用户回"就按一（凭知识出）"时，模型会把上一段**逐字复述**一遍，
+# 一道题都不出（2026-11-03 实测，两轮文本逐字相同，还挂了 5 条无关的教材引用）。
+_FREEFORM = re.compile(r"(凭|用|靠|按)(你|你自己|自己|一般)?(的)?(一般)?知识"
+                       r"|不用(卷子|题库|资料|真题)|没有?卷子也|直接出|自己出|随便出|编两道|出两道")
+_WANT_EX = re.compile(r"题")
+
+
+def wants_freeform_exercises(question: str) -> bool:
+    """要不要"不查卷子、直接凭知识出练习题"。两个条件同时成立才算，宁窄勿宽。"""
+    q = (question or "").strip()
+    if not q or len(q) > 40:
+        return False
+    if _INVENTORY_ASK.search(q):                # "有没有往年卷"问的是存量，不是出题
+        return False
+    return bool(_FREEFORM.search(q)) and bool(_WANT_EX.search(q))
+
+
 def _last_problem_text(history: list[dict]) -> str:
     """最近一条**像题面**的用户消息 —— 要题那句自己不是题面，不能拿它当查询。"""
     for m in reversed(history or []):
@@ -199,8 +218,15 @@ class Agent:
         history = history or []
         # 走规则还是走模型：要题这句交给规则，不进三选一（也就不引入新的路由错误面）
         ask_papers = bool((self.acfg or {}).get("找同类题", True)) and wants_past_papers(question)
+        # 必须由代码定，不能交给模型：上一轮给了"两条路"、用户选第一条时，
+        # 模型会把那段话原样抄一遍（实测两轮逐字相同），一道题都不出。
+        freeform = (bool((self.acfg or {}).get("凭知识出题", True))
+                    and wants_freeform_exercises(question))
+        if freeform:
+            ask_papers = False
         turn = (Turn("findPastPapers", question, {}, routed_by="rule") if ask_papers
-                else self.pick_tool(question, history))
+                else (Turn("explainProblem", question, {}, routed_by="rule") if freeform
+                      else self.pick_tool(question, history)))
         prev_problem = _last_problem_text(history) if ask_papers else ""
         if course:                                     # 用户显式选的课，优先级最高
             turn.args["course"] = course
@@ -255,6 +281,26 @@ class Agent:
             yield {"type": "token", "text": text}
             yield {"type": "done", "tool": turn.tool, "refs": [], "fallback": guard[0],
                    "retrieval_ms": 0, "low_confidence": True}
+            return
+
+        if freeform:
+            # 不检索、不挂引用：这一轮是"凭一般知识"，挂了出处反而误导（用户会以为那些页是题的来源）。
+            # refs 为空 + no_source 是前端「无出处 · AI 记忆」牌子的唯一依据。
+            yield {"type": "retrieval", "paths": [], "coverage": 0.0, "elapsed_ms": 0,
+                   "low_confidence": False, "no_source": True,
+                   "reasons": ["按你的要求这轮不翻卷子，直接凭一般知识出题，回答没有出处"],
+                   "n_candidates": 0, "terms": [], "dropped_terms": []}
+            msgs, _ = prompts.build_messages(self.persona, question, [], self.engine.store,
+                                             turn.tool, history, memory, from_image,
+                                             extra=prompts.FREEFORM_NOTE)
+            try:
+                for piece in self.llm.stream(msgs):
+                    yield {"type": "token", "text": piece}
+            except Exception as exc:                    # noqa: BLE001 - 模型挂了要说话
+                yield {"type": "token", "text": f"\n\n（生成这一步出错了：{exc}）"}
+                yield {"type": "error", "message": str(exc)[:300]}
+            yield {"type": "done", "tool": turn.tool, "refs": [], "no_source": True,
+                   "retrieval_ms": 0}
             return
 
         if ask_papers:

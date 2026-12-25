@@ -1,0 +1,139 @@
+* { box-sizing: border-box; }
+:root { color-scheme: light; --ink:#2c2140; --muted:#5e526c; --dark:#241735; --lavender:#dac7ff; --line:#e3d9ef; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+body { margin:0; background:#fcf9ff; color:var(--ink); line-height:1.65; }
+a { color:inherit; }
+button { font:inherit; }
+a:focus-visible,button:focus-visible,summary:focus-visible { outline:3px solid #7953ad; outline-offset:4px; }
+.frame { width:min(1130px,calc(100% - 64px)); margin-inline:auto; }
+.top { background:var(--dark); color:#f8f2ff; border-bottom:1px solid #ffffff26; }
+.top-inner,.footer-inner { min-height:72px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.brand { display:inline-flex; align-items:center; gap:10px; text-decoration:none; font-weight:750; font-size:1.24rem; }
+.brand-mark { display:grid; place-items:center; width:35px; height:35px; background:var(--lavender); color:var(--dark); border-radius:7px; font-size:.84rem; letter-spacing:-.06em; }
+nav,.actions,.platforms,.about-links { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+nav { gap:26px; font-size:.94rem; }
+nav a,footer a { text-decoration:none; }
+nav a:hover,footer a:hover { text-decoration:underline; }
+.hero { position:relative; isolation:isolate; overflow:hidden; background:var(--dark); color:#faf5ff; }
+.hero-picture { position:absolute; inset:0 0 0 16%; background:linear-gradient(90deg,#241735 0%,#241735a8 24%,#2417350d 70%),linear-gradient(0deg,#2417358c 0%,transparent 27%),url('airport-dusk.jpg') center 54%/cover; z-index:-1; }
+.hero-inner { position:relative; padding:88px 0 73px; min-height:525px; }
+.eyebrow { margin:0 0 12px; color:#694481; font-size:.87rem; letter-spacing:.12em; font-weight:700; }
+.hero .eyebrow { color:var(--lavender); }
+h1,h2,h3,p { margin-top:0; }
+h1,h2,h3 { line-height:1.22; }
+h1 { margin-bottom:21px; font-size:clamp(2.55rem,6.2vw,5rem); letter-spacing:-.045em; }
+h2 { margin-bottom:12px; font-size:clamp(2rem,3.5vw,3.15rem); letter-spacing:-.035em; }
+h3 { margin-bottom:10px; font-size:1.26rem; }
+.hero-copy { max-width:32rem; color:#eae0f5; font-size:1.1rem; margin-bottom:26px; }
+.button { display:inline-flex; align-items:center; justify-content:center; min-height:46px; padding:10px 18px; border:1px solid transparent; border-radius:6px; font-weight:700; text-decoration:none; }
+.primary { background:var(--lavender); color:var(--dark); }
+.primary:hover { background:#ecdeff; }
+.ghost { border-color:#d8c6ec; color:#fff; background:#2417356b; }
+.ghost:hover { background:#ffffff26; }
+.photo-credit { position:absolute; right:0; bottom:16px; color:#efe3fa; font-size:.82rem; }
+.features,.section-inner { padding-block:62px; }
+.section-heading > p:last-child:not(.eyebrow),article p,.steps p,details p,.about > p,.muted { color:var(--muted); }
+.feature-grid,.steps,.gallery { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+.feature-grid { margin-top:30px; }
+.feature-grid article { border-top:1px solid var(--line); padding:17px 0 0; }
+.feature-rule { display:block; width:34px; height:4px; background:#9467bd; margin-bottom:18px; }
+.feature-grid p { margin-bottom:0; }
+.download-zone,.updates-zone { border-block:1px solid var(--line); background:#f1e9fb; }
+.download-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:36px; align-items:start; }
+.download-card,.release-list { background:#fff; padding:24px; border:1px solid var(--line); border-radius:9px; overflow-wrap:anywhere; }
+.download-card p:last-child,.release-list p:last-child { margin-bottom:0; }
+.platforms button { cursor:pointer; background:transparent; color:var(--ink); padding:8px 15px; border:1px solid #b9a4cf; border-radius:6px; }
+.platforms button[aria-pressed="true"] { background:var(--dark); color:#fff; border-color:var(--dark); }
+.steps { margin:27px 0 34px; padding:0; list-style:none; counter-reset:step; }
+.steps li { counter-increment:step; border:1px solid var(--line); border-radius:8px; padding:20px; background:#fff; }
+.steps li::before { content:counter(step); display:grid; place-items:center; width:32px; height:32px; border-radius:50%; font-weight:700; background:#e9dcfa; margin-bottom:15px; }
+.steps p { margin-bottom:0; }
+details { border-bottom:1px solid var(--line); padding:10px 0; }
+details p { margin:8px 0 0; }
+summary { cursor:pointer; font-weight:650; }
+.faq-title { margin-bottom:4px; }
+.text-link { color:#5d3785; font-weight:650; text-underline-offset:4px; }
+#guide > p:last-child { margin:16px 0 0; }
+.gallery { margin-top:28px; }
+.gallery[hidden] { display:none; }
+figure { margin:0; }
+figure img { display:block; width:100%; border:1px solid var(--line); border-radius:8px; }
+figcaption { margin-top:6px; }
+.release-item + .release-item,.package + .package { border-top:1px solid var(--line); margin-top:18px; padding-top:18px; }
+.package { margin-top:16px; }
+.package p { margin-bottom:7px; }
+.package .actions { margin-top:8px; }
+.download-button { cursor:pointer; }
+.download-button:disabled { cursor:wait; opacity:.72; }
+.download-status { margin-top:10px; }
+.download-status:empty { display:none; }
+.portable-card h3 { font-size:clamp(1.28rem,3vw,1.65rem); margin-bottom:8px; }
+.download-card .package-meta { color:var(--muted); margin-bottom:18px; }
+.portable-card .actions { gap:16px; }
+.file-checksum { margin-top:16px; padding:10px 0 0; border-top:1px solid var(--line); border-bottom:0; }
+.file-checksum summary { color:var(--muted); font-size:.9rem; }
+.file-checksum p { margin:10px 0 2px; font-size:.88rem; }
+.file-checksum code { display:block; overflow-wrap:anywhere; font-size:.85rem; }
+footer { background:var(--dark); color:#ece0f7; }
+@media(max-width:720px) {
+  .frame { width:calc(100% - 36px); }
+  .top-inner { align-items:flex-start; flex-direction:column; justify-content:center; gap:10px; padding-block:13px; }
+  nav { gap:18px; }
+  .hero-inner { padding:59px 0 62px; min-height:0; }
+  .hero-picture { inset:0; background:linear-gradient(90deg,#241735ed,#2417357d),linear-gradient(0deg,#241735b0,transparent 48%),url('airport-dusk.jpg') 78% 56%/cover; }
+  .feature-grid,.steps,.gallery,.download-grid { grid-template-columns:1fr; gap:15px; }
+  .features,.section-inner { padding-block:41px; }
+  .photo-credit { right:auto; left:0; }
+}
+@media(prefers-reduced-motion:no-preference) { html { scroll-behavior:smooth; } }
+
+.steps .step-result { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+.step-result strong { color:var(--ink); }
+
+#download .download-grid, #updates .download-grid {
+  grid-template-columns:minmax(0, .7fr) minmax(0, 1.3fr); gap:clamp(24px,5vw,60px);
+}
+#download .section-heading h2 { margin:0 0 20px; }
+#download .platforms { display:inline-flex; padding:4px; gap:3px; background:#e9dff5; border-radius:10px; }
+#download .platforms button { border:0; border-radius:7px; padding:8px 14px; }
+#download .platforms button[aria-pressed="true"] { background:#fff; color:var(--ink); box-shadow:0 1px 4px #2c214026; }
+#download .download-card { padding:0; border-radius:16px; overflow:hidden; box-shadow:0 8px 28px #4428630c; }
+#download .download-panel-header { display:flex; align-items:baseline; justify-content:space-between; gap:6px 16px; flex-wrap:wrap; padding:17px 22px; background:#fbf8ff; }
+#download .download-panel-header h3 { margin:0; font-size:1.13rem; }
+#download .download-meta { color:var(--muted); font-size:.91rem; margin:0; }
+#download .download-option { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,auto); align-items:center; gap:12px; padding:16px 22px; border-top:1px solid var(--line); }
+#download .download-option h4 { margin:0 0 4px; font-size:1.08rem; }
+#download .download-link { background:#654093; color:#fff; text-align:center; }
+#download .download-link:hover { background:#54317e; }
+#download .download-panel-footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:start; gap:8px 16px; padding:12px 22px; border-top:1px solid var(--line); font-size:.9rem; }
+#download .download-checksums { flex:1 1 auto; min-width:0; border:0; padding:0; }
+#download .download-checksums[open] { flex-basis:100%; }
+#download .download-checksums summary, #download .download-mirror { color:var(--muted); }
+#download .checksum-entry { margin-top:9px; }
+#download .checksum-entry code { display:block; overflow-wrap:anywhere; }
+#download .download-card > h3 { padding:18px 22px 0; }
+#download .download-card > p, #download .portable-card { padding:0 22px 12px; }
+#updates.updates-zone { background:#f8f4fc; }
+#updates .release-list { border:0; background:transparent; border-radius:0; padding:0 0 0 21px; border-left:2px solid #decdf2; }
+#updates .release-item { position:relative; border:0; padding:0; }
+#updates .release-item::before { content:""; position:absolute; left:-27px; top:8px; width:10px; height:10px; border-radius:50%; background:#7953ad; }
+#updates .release-item + .release-item { margin-top:26px; }
+#updates .release-item time { display:block; color:var(--muted); font-size:.89rem; margin-bottom:4px; }
+#updates .release-item h3 { margin:0 0 9px; }
+#updates .release-changes { margin:0; padding-left:1.2em; color:var(--muted); }
+#updates .release-notice { margin:10px 0 0; color:var(--muted); font-size:.91rem; }
+@media(max-width:760px) {
+  #download .download-grid, #updates .download-grid { grid-template-columns:1fr; gap:17px; }
+}
+@media(max-width:450px) {
+  #download .download-panel-header, #download .download-option, #download .download-panel-footer { padding-inline:14px; }
+  #download .download-option { grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+  #download .download-link { min-height:42px; padding:7px 9px; font-size:.87rem; }
+}
+
+#download .download-actions { display:grid; gap:5px; min-width:0; }
+#download .download-mirror { justify-self:end; text-align:right; font-size:.85rem; }
+
+#updates .release-disclosure { min-width:0; border:1px solid var(--line); border-radius:14px; padding:0; background:#fff; }
+#updates .release-disclosure > summary { padding:14px 18px; color:var(--ink); }
+#updates .release-disclosure[open] > summary { border-bottom:1px solid var(--line); }
+#updates .release-disclosure .release-list { margin:19px 22px 21px; }

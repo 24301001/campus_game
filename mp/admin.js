@@ -8,13 +8,18 @@
    数据全部由服务端算好（见 mp/server.py 的 admin_stats / admin_users），
    前端只负责画图和摆表格 —— 两边口径只有一处，改口径改服务端。
    ========================================================================== */
+/* 整个后台脚本包在一个立即执行函数里：内部变量不外泄，页面加载完就自动执行 */
 (function () {
   "use strict";
 
+  // 按 id 取页面元素（document.getElementById 的简写）
   var $ = function (id) { return document.getElementById(id); };
+  // 本地存登录票据用的 localStorage 键名
   var TOKEN_KEY = "mpToken";
+  // 从 localStorage 读管理员登录票据 mpToken，读不到返回空字符串
   var tok = function () { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } };
 
+  // 统一的后台接口请求封装：自动带 JSON 请求体和 Bearer 票据；非 2xx 时抛出带 status 的错误
   function api(path, opts) {
     opts = opts || {};
     var headers = {};
@@ -32,15 +37,18 @@
     });
   }
 
+  /* 全局状态：用户列表、日活统计、统计天数、用户表筛选词、主图悬停列下标、当前打开详情的用户 id */
   var state = { users: [], stats: null, days: 7, filter: "", hover: -1, openId: null };
 
   /* ---------------- 小工具 ---------------- */
+  // 创建 DOM 元素的小工厂：指定标签名、类名和文本内容
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
+  // 把秒数格式化成“x 秒 / x 分钟 / x 小时 y 分”，0 或空值显示“—”
   function fmtDur(sec) {
     sec = Math.max(0, Math.round(sec || 0));
     if (!sec) return "—";
@@ -49,12 +57,14 @@
     var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
     return h + " 小时" + (m ? " " + m + " 分" : "");
   }
+  // 把 “2026-11-04” 这类日期截成 “11-04”，供图表横轴显示
   function shortDate(d) {
     var p = String(d).split("-");
     return p.length === 3 ? p[1] + "-" + p[2] : String(d);
   }
 
   /* ---------------- 登录闸门 ---------------- */
+  // 显示“需要管理员登录”的闸门并隐藏后台；若提示的是登录/权限问题，顺手清掉本地 mpToken
   function showGate(msg) {
     $("adApp").hidden = true;
     $("adGate").hidden = false;
@@ -63,6 +73,7 @@
     try { if (/需要管理员|重新登录|登录/.test(msg || "")) localStorage.removeItem(TOKEN_KEY); } catch (e) {}
   }
 
+  // 后台入口：先看本地有没有登录票据，再调 /api/mp/admin/me 验管理员身份，通过后加载全部数据
   function boot() {
     if (!tok()) { showGate("这台浏览器里没有登录记录，请先回大厅用管理员账号登录。"); return; }
     api("/api/mp/admin/me").then(function (me) {
@@ -75,6 +86,7 @@
     });
   }
 
+  // 并行拉取用户列表和日活统计，成功后重绘顶部卡片、日活主图、数字表、小应用图和用户表
   function loadAll() {
     return Promise.all([
       api("/api/mp/admin/users"),
@@ -91,10 +103,12 @@
   }
 
   /* ---------------- 顶部四张卡 ---------------- */
+  // 取日活序列的最后一天（即今天）的数据，没有数据时返回全 0 的占位对象
   function today() {
     var s = state.stats && state.stats.series;
     return s && s.length ? s[s.length - 1] : { date: "", dau: 0, played: 0, finished: 0, logged: 0 };
   }
+  // 画顶部四张概览卡：注册用户、今日活跃、当前在线、已封禁
   function renderCards() {
     var box = $("adCards");
     box.replaceChildren();
@@ -116,8 +130,10 @@
   /* ---------------- 主图：7 天日活 ----------------
      一根纵轴，两个都表示"人数"，所以能同轴（绝不做双纵轴）。
      柱子 = 日活；折线 = 当天结束过游玩的人（说明"来了并且真的玩完一段"）。 */
+  /* 主图（日活）的布局参数，以及每次绘制后记下的几何信息（悬停提示要用） */
   var CHART = { pad: { l: 34, r: 14, t: 16, b: 26 }, geo: null };
 
+  // 算纵轴“好看”的刻度间隔（1/2/2.5/5/10 乘 10 的幂），保证刻度是整数
   function niceStep(x) {
     if (x <= 1) return 1;
     var p = Math.pow(10, Math.floor(Math.log10(x))), n = x / p;
@@ -125,6 +141,7 @@
     return Math.max(1, m * p);
   }
 
+  // 在 canvas 上生成一个只有顶部两角是圆角的矩形路径（画柱子用）
   function roundTop(g, x, y, w, h, r) {
     r = Math.min(r, w / 2, h);
     g.beginPath();
@@ -137,6 +154,7 @@
     g.closePath();
   }
 
+  // 按设备像素比调整 canvas 分辨率并清空，返回 2D 上下文和 CSS 宽高
   function setupCanvas(cv) {
     var dpr = window.devicePixelRatio || 1;
     var w = cv.clientWidth || cv.parentElement.clientWidth, h = cv.clientHeight || cv.parentElement.clientHeight;
@@ -148,6 +166,7 @@
     return { g: g, w: w, h: h };
   }
 
+  // 画最近 N 天日活主图：柱子 = 日活人数，折线 = 当天结束过游玩的人数；最后记下几何信息供悬停使用
   function renderChart() {
     if (!state.stats) return;
     var S = state.stats.series;
@@ -162,6 +181,7 @@
     var slot = iw / Math.max(1, S.length);
     var barW = Math.max(6, Math.min(40, slot * 0.56));
 
+    // 把“人数”换算成画布上的纵坐标
     var y = function (v) { return pad.t + ih - (v / top) * ih; };
 
     // 网格 + 纵轴刻度（recessive：细线、灰字，不抢数据）
@@ -227,6 +247,7 @@
     CHART.geo = { pad: pad, slot: slot, top: top, iw: iw, ih: ih, S: S };
   }
 
+  // 按横轴下标显示日活主图的悬浮提示气泡（日期、日活人数、结束游玩人数）
   function tooltipFor(i) {
     var geo = CHART.geo, tip = $("adTip");
     if (!geo || !geo.S[i]) { tip.hidden = true; return; }
@@ -240,6 +261,7 @@
     tip.style.top = Math.max(44, cy - 10) + "px";
   }
 
+  // 给日活主图绑定鼠标移动/移出事件：算出命中哪一天，刷新高亮柱和提示气泡
   function bindHover() {
     var cv = $("adChart");
     cv.addEventListener("mousemove", function (e) {
@@ -257,6 +279,7 @@
     });
   }
 
+  // 把日活序列填进图下方的“看数字”表格
   function renderNumTable() {
     if (!state.stats) return;
     var S = state.stats.series, table = $("adNum");
@@ -272,6 +295,7 @@
   }
 
   /* ---------------- 五个小应用的日活（各自一张小图） ---------------- */
+  // 画“各小应用日活”五张小卡片：应用名、总人次和一张迷你柱状图
   function renderApps() {
     var box = $("adApps");
     box.replaceChildren();
@@ -291,6 +315,7 @@
     });
   }
 
+  // 在 canvas 上画单个小应用的迷你柱状图（只画基线和柱子，不画刻度）
   function drawMini(cv, list) {
     var box = setupCanvas(cv), g = box.g, W = box.w, H = box.h;
     var n = list.length || 1;
@@ -312,6 +337,7 @@
   }
 
   /* ---------------- 用户表 ---------------- */
+  // 画用户管理表：按昵称或 IP 筛选，每行显示在线状态、登录时间、IP、游玩时长、状态和操作按钮
   function renderUsers() {
     var box = $("adUsers");
     box.replaceChildren();
@@ -395,6 +421,7 @@
   }
 
   /* ---------------- 用户详情 ---------------- */
+  // 拉取某个用户的详细资料并打开右侧详情抽屉
   function openDetail(id) {
     api("/api/mp/admin/user/" + id).then(function (data) {
       state.openId = id;
@@ -404,12 +431,14 @@
       $("adDetailTitle").textContent = data.profile.nickname + " 的资料";
     }).catch(function (e) { alert("打不开：" + e.message); });
   }
+  // 关闭用户详情抽屉和遮罩
   function closeDetail() {
     state.openId = null;
     $("adDetail").hidden = true;
     $("adMask").hidden = true;
   }
 
+  // 用外观库 MPLook 把用户的虚拟形象画成 canvas 放进头像框，失败时显示占位文字
   function avatarCanvas(look, size) {
     var box = el("div", "ad-avatar");
     try {
@@ -426,6 +455,7 @@
     return box;
   }
 
+  // 填充用户详情抽屉：基本资料、账号活动、密码（可点显示）、封禁状态，以及游玩记录、发言、照片等各分区
   function renderDetail(data) {
     var body = $("adDetailBody");
     body.replaceChildren();
@@ -489,6 +519,7 @@
       }
     }
     kvBox.append(dtBan, ddBan);
+    kvBox.append(el("dt", "", "论坛获赞"), el("dd", "", String(c.forumLikes || 0) + " 个"));
     body.append(kvBox);
 
     body.append(playSection(data.plays || []));
@@ -496,6 +527,14 @@
     // 发过什么
     body.append(section("留言板留言", c.board, data.board, function (x) {
       return { meta: x.at, txt: x.content };
+    }));
+    body.append(section("论坛帖子", c.forumPosts, data.forumPosts, function (x) {
+      return { meta: (x.pinned ? "置顶 · " : "") + x.at + " · 💬 " + x.comments + " · ♥ " + x.likes,
+               txt: x.title + "：" + x.excerpt };
+    }));
+    body.append(section("论坛评论", c.forumComments, data.forumComments, function (x) {
+      return { meta: "帖子 #" + x.postId + " · " + (x.postTitle || "已删除") + " · " + x.at,
+               txt: x.content };
     }));
     body.append(section("楼宇留言", c.comments, data.buildingComments, function (x) {
       return { meta: x.bld + " · " + x.at, txt: x.content };
@@ -507,6 +546,7 @@
   }
 
   /* 每一段游玩的起止时间 —— 这是"几点来、几点走"最直接的样子 */
+  // 生成“最近游玩记录”分区：每段游玩的起止时间、时长和 IP
   function playSection(list) {
     var box = el("div", "ad-sec");
     var h = el("h3", "", "最近游玩记录");
@@ -526,6 +566,7 @@
     return box;
   }
 
+  // 通用“标题 + 条数 + 列表”分区构建器，由调用方通过 pick 把一条记录映射成 meta/txt
   function section(title, total, list, pick) {
     var box = el("div", "ad-sec");
     var h = el("h3", "", title);
@@ -544,6 +585,7 @@
     return box;
   }
 
+  // 生成“上传的照片”分区：楼宇名、时间、配文和缩略图
   function photoSection(total, list) {
     var box = el("div", "ad-sec");
     var h = el("h3", "", "上传的照片");
@@ -567,8 +609,10 @@
   }
 
   /* ---------------- 封号 / 解封 ---------------- */
+  // 记录当前封号弹窗要操作的用户对象
   var banTarget = null;
 
+  // 打开封号弹窗：回填标题、清空原因和时间，默认选中“永久”
   function openBan(user) {
     banTarget = user;
     $("adBanTitle").textContent = "封禁 " + user.nickname;
@@ -580,8 +624,10 @@
     for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === "forever";
     $("adBan").hidden = false;
   }
+  // 关闭封号弹窗并清空待封目标
   function closeBan() { $("adBan").hidden = true; banTarget = null; }
 
+  // 提交封号请求：校验“封到某时间”的解封时间；成功后刷新卡片、用户表和已打开的详情
   function submitBan() {
     if (!banTarget) return;
     var mode = document.querySelector('input[name="banmode"]:checked').value;
@@ -603,6 +649,7 @@
     }).then(function () { $("adBanOk").disabled = false; });
   }
 
+  // 二次确认后请求解封账号，成功后刷新卡片、用户表和已打开的详情
   function unban(user) {
     if (!confirm("解封 " + user.nickname + "？解封后这个号马上能登录。")) return;
     api("/api/mp/admin/unban", { method: "POST", body: { userId: user.id } }).then(function (r) {
@@ -618,8 +665,10 @@
      服务端才是唯一裁判：哪些 IP 在敲门、封了谁、端口是谁开的，全由 security_payload()
      算好；这里只负责摆。口径要改改服务端，别在这里补算。
      ========================================================================== */
+  /* 网络安全页签的本地状态：接口数据、柱状图悬停列下标、图表几何信息、是否已加载过 */
   var SEC = { data: null, hover: -1, geo: null, loaded: false };
 
+  // 加载网络安全页数据（同时刷新 WAF），然后重绘卡片、请求量图、端口、开关和各张名单表
   function loadSec() {
     loadWaf();
     return api("/api/mp/admin/security").then(function (d) {
@@ -634,6 +683,7 @@
      WAF：CrowdSec 的拦截数据。它自己有一套网页控制台，我们不用——数据从本地 API
      读过来，摆进这一页，跟自家封禁名单挨着看。
      -------------------------------------------------------------------------- */
+  // 存放 WAF（CrowdSec）接口返回的数据
   var WAF = { data: null };
   var WAF_REASON = {
     "crowdsecurity/ssh-bf": "SSH 暴力破解",
@@ -658,11 +708,13 @@
   /* 怎么处理的：默认是整包丢掉，少数场景配成弹验证码或只记录 */
   var WAF_ACTION = { ban: "", captcha: "弹验证码", bypass: "只记录", throttle: "限速" };
 
+  // 拉取 WAF 拦截数据并绘制；请求失败时也用一份“读取失败”的占位数据照常渲染
   function loadWaf() {
     return api("/api/mp/admin/waf").then(function (d) { WAF.data = d; renderWaf(); })
       .catch(function () { WAF.data = { installed: true, running: false, count: 0, decisions: [], error: "读取失败" }; renderWaf(); });
   }
 
+  // 把 WAF 决策的剩余封禁秒数翻译成“x 天 y 小时 / x 分钟”，null 表示永久
   function wafLeft(sec) {
     if (sec === null || sec === undefined) return "永久";
     if (sec <= 0) return "即将解封";
@@ -672,6 +724,7 @@
     return Math.max(1, m) + " 分钟";
   }
 
+  // 渲染 WAF 自动拦截面板：状态标签、本机拦截数说明和拦截明细表
   function renderWaf() {
     var box = $("secWaf"), tag = $("wafState");
     if (!box || !WAF.data) return;
@@ -718,6 +771,7 @@
     box.append(table);
   }
 
+  // 画网络安全页顶部四张卡片：今日请求、24 小时来访 IP、封禁中的 IP、24 小时内被拒请求
   function renderSecCards() {
     var box = $("secCards");
     if (!SEC.data) return;
@@ -737,6 +791,7 @@
   }
 
   /* 24 小时请求量：一个量、一根纵轴、柱子。单序列不需要图例，标题已经说明它是什么。 */
+  // 画“每小时请求量”柱状图（单一序列、一根纵轴），并记下几何信息供悬停使用
   function renderSecChart() {
     if (!SEC.data) return;
     var S = SEC.data.series;
@@ -750,6 +805,7 @@
     if (top === 0) top = 1;
     var slot = iw / Math.max(1, S.length);
     var barW = Math.max(3, Math.min(26, slot * 0.6));
+    // 把“请求次数”换算成画布上的纵坐标
     var y = function (v) { return pad.t + ih - (v / top) * ih; };
 
     g.font = '11px system-ui,"Microsoft YaHei",sans-serif';
@@ -790,6 +846,7 @@
     SEC.geo = { pad: pad, slot: slot, S: S, top: top, iw: iw, ih: ih };
   }
 
+  // 按横轴下标显示每小时请求量图的悬浮提示气泡
   function secTooltip(i) {
     var geo = SEC.geo, tip = $("secTip");
     if (!geo || !geo.S[i]) { tip.hidden = true; return; }
@@ -803,6 +860,7 @@
     tip.style.top = Math.max(44, cy - 10) + "px";
   }
 
+  // 给每小时请求量图绑定鼠标移动/移出事件，处理高亮柱和提示气泡
   function bindSecHover() {
     var cv = $("secChart");
     if (!cv) return;
@@ -820,6 +878,7 @@
     });
   }
 
+  // 把每小时请求量填进图下方的“看数字”表格
   function renderSecNum() {
     if (!SEC.data) return;
     var table = $("secNum");
@@ -834,6 +893,7 @@
     });
   }
 
+  // 渲染服务器当前开放的端口卡片（我们自己的端口会标出来，其余标“只读”）
   function renderPorts() {
     var box = $("secPorts");
     if (!SEC.data) return;
@@ -854,6 +914,7 @@
     });
   }
 
+  // 刷新“维护模式”和“自动封禁”两个开关的文案、样式及阈值输入框
   function renderSwitches() {
     if (!SEC.data) return;
     var m = $("secMaint");
@@ -866,6 +927,7 @@
   }
 
   /* IP 那一格：上面是 IP，下面小字是归属地（省市区 · 运营商），查不到就没有第二行。 */
+  // 生成 IP 那一格：IP、可选的“管理员本人”标签，以及归属地小字（查不到就不加）
   function ipTd(obj) {
     var td = el("td", "ip");
     td.append(el("span", "", obj.ip));
@@ -878,6 +940,7 @@
     return td;
   }
 
+  // 渲染“谁在发请求”表：最近 24 小时各 IP 的请求数、被拒数、最近一分钟和封/解封按钮
   function renderSecIps() {
     var box = $("secIps");
     if (!SEC.data) return;
@@ -920,6 +983,7 @@
     box.append(table);
   }
 
+  // 渲染“封禁名单”表：IP、原因、到期时间、来源（手动/自动）和解封按钮
   function renderSecBans() {
     var box = $("secBans");
     if (!SEC.data) return;
@@ -948,6 +1012,7 @@
     box.append(table);
   }
 
+  // 渲染“扫站探测”表：谁在试敏感文件，以及“封这个 IP”按钮
   function renderSecScans() {
     var box = $("secScans");
     if (!SEC.data) return;
@@ -977,6 +1042,7 @@
     box.append(table);
   }
 
+  // 渲染“登录失败”表：IP、猜的昵称、时间和“封这个 IP”按钮
   function renderSecFails() {
     var box = $("secFails");
     if (!SEC.data) return;
@@ -1004,6 +1070,7 @@
   }
 
   /* ---------------- 封禁 / 解封 IP ---------------- */
+  // 打开封 IP 弹窗：预填 IP、清空原因与时间，默认选中永久封禁
   function openIpBan(ip) {
     $("secBanIp").value = ip || "";
     $("secBanErr").textContent = "";
@@ -1015,8 +1082,10 @@
     $("secBanModal").hidden = false;
     $("secBanIp").focus();
   }
+  // 关闭封 IP 弹窗
   function closeIpBan() { $("secBanModal").hidden = true; }
 
+  // 提交封 IP 请求：校验 IP 和“封到某时间”的解封时间；成功后刷新安全页的卡片和名单表
   function submitIpBan() {
     var ip = $("secBanIp").value.trim();
     if (!ip) { $("secBanErr").textContent = "先填一个 IP"; return; }
@@ -1039,14 +1108,84 @@
     }).then(function () { $("secBanOk").disabled = false; });
   }
 
-  function unbanIp(ip) {
-    if (!confirm("解封 " + ip + "？解封后这个 IP 马上能再访问。")) return;
+  // 二次确认后解封 IP（自家名单和 WAF 一并解），成功后刷新安全页；done 用于查 IP 后回调查询
+  function unbanIp(ip, done) {
+    if (!confirm("解封 " + ip + "？自家名单和 WAF 里的这条都会删掉，解封后这个 IP 马上能再访问。")) return;
     api("/api/mp/admin/ip/unban", { method: "POST", body: { ip: ip } }).then(function (r) {
       SEC.data = r.security || SEC.data;
       renderSecCards(); renderSecIps(); renderSecBans();
+      loadWaf();
+      if (r.wafError) alert("自家名单已解，但 WAF 没解开：" + r.wafError);
+      if (done) done();
     }).catch(function (e) { alert("解封失败：" + e.message); });
   }
 
+  /* ---------------- 查一个 IP（2026-11-13） ----------------
+     两处都要看：自家 mp_ip_ban 是后台手动封的，CrowdSec 是 WAF 自己抓的。
+     只查一处就会出现"表里没有、人却进不来"的错觉。 */
+  // 查询某个 IP 在自家封禁名单和 WAF 里的状态（点查询或回车都会走这里）
+  function searchIp() {
+    var ip = $("secSearchIp").value.trim();
+    var note = $("secSearchNote"), box = $("secSearchResult");
+    box.replaceChildren();
+    if (!ip) { note.textContent = "先填一个 IP"; return; }
+    note.textContent = "查询中…";
+    $("secSearchBtn").disabled = true;
+    api("/api/mp/admin/ip/check", { method: "POST", body: { ip: ip } }).then(function (r) {
+      note.textContent = "";
+      renderIpSearch(r);
+    }).catch(function (e) {
+      note.textContent = e.message;
+    }).then(function () { $("secSearchBtn").disabled = false; });
+  }
+
+  // 渲染查 IP 的结果：总体是否封禁、各来源明细表，已封的给出“解封”按钮
+  function renderIpSearch(r) {
+    var box = $("secSearchResult");
+    box.replaceChildren();
+    var head = el("div", "", r.ip + (r.region ? "（" + r.region + "）" : "") + "："
+      + (r.banned ? "已封禁" : "未封禁"));
+    head.style.margin = "0 0 8px";
+    head.style.color = r.banned ? "#f0a9a4" : "#a9e0bd";
+    box.append(head);
+
+    var rows = [];
+    if (r.db) {
+      rows.push(["后台封禁" + (r.db.auto ? "（系统自动）" : ""), r.db.reason || "—",
+                 r.db.expired ? "已到期（等清理）" : "封到 " + r.db.until, r.db.createdAt]);
+    }
+    (r.waf || []).forEach(function (w) {
+      rows.push(["WAF 拦截", WAF_REASON[w.reason] || w.reason || "—",
+                 "还剩 " + wafLeft(w.left), WAF_ORIGIN[w.origin] || w.origin || "—"]);
+    });
+    if (!rows.length) {
+      box.append(el("div", "ad-empty", "两边都没封它。要封的话用上面的「封一个 IP」。"));
+      return;
+    }
+    var table = el("table", "ad-ut");
+    var thead = el("thead"), htr = el("tr");
+    ["来源", "原因", "到期", "时间 / 来源"].forEach(function (h) { htr.append(el("th", "", h)); });
+    thead.append(htr);
+    var tbody = el("tbody");
+    rows.forEach(function (row) {
+      var tr = el("tr");
+      row.forEach(function (v, i) { tr.append(el("td", i === 0 ? "" : "muted", v)); });
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    box.append(table);
+
+    if (r.banned) {
+      var bar = el("div");
+      bar.style.marginTop = "8px";
+      var b = el("button", "ad-btn small ok", "解封 " + r.ip);
+      b.onclick = function () { unbanIp(r.ip, searchIp); };
+      bar.append(b);
+      box.append(bar);
+    }
+  }
+
+  // 切换维护模式开关（打开前二次确认），成功后刷新开关显示
   function toggleMaint() {
     var on = !(SEC.data && SEC.data.maintenance);
     if (on && !confirm("打开维护模式？所有普通用户会马上看到“校园正在维护”，管理员和后台不受影响。")) return;
@@ -1056,6 +1195,7 @@
     }).catch(function (e) { alert("改不了：" + e.message); });
   }
 
+  // 切换自动封禁开关并一并提交阈值（打开前二次确认），成功后刷新开关显示
   function toggleAutoban() {
     var on = !(SEC.data && SEC.data.autoban);
     if (on && !confirm("打开自动封禁？同一 IP 一分钟内请求超线会直接封 1 小时。\n学校网络常有多人共用一个出口 IP，开之前想清楚。")) return;
@@ -1070,8 +1210,10 @@
      口径是「先发布、后审核」：内容发出去当场就显示，这里只是排队给管理员看。
      通过 = 什么都不改；清理 = 真删（留言板 / 楼宇留言 / 楼宇照片连图片文件）。
      另外三个按钮是账号级处置，和「用户管理」里的是同一套接口。 */
-  var MOD = { data: null, loaded: false, muteUser: null };
+  /* 审核和举报中心的本地状态：接口数据、是否已加载、禁言弹窗目标用户、类型筛选、原文查看数据 */
+  var MOD = { data: null, loaded: false, muteUser: null, filter: "", view: null };
 
+  // 拉取审核数据并渲染；遇到 401/403 回到登录闸门
   function loadMod() {
     return api("/api/mp/admin/review").then(function (d) {
       MOD.data = d; MOD.loaded = true; renderMod();
@@ -1081,6 +1223,7 @@
     });
   }
 
+  // 审核类操作通用提交：可按需先弹确认；成功后若返回整份审核数据就直接重绘，否则重新拉取
   function modPost(path, body, ask) {
     if (ask && !confirm(ask)) return;
     api(path, { method: "POST", body: body }).then(function (r) {
@@ -1089,11 +1232,13 @@
     }).catch(function (e) { alert("操作失败：" + e.message); });
   }
 
+  // 计算“待审核内容 + 待处理举报”的总数，用于页签上的红点角标
   function modCount() {
     var c = (MOD.data && MOD.data.counts) || { pending: 0, reports: 0 };
     return c.pending + c.reports;
   }
 
+  // 渲染审核和举报中心：更新角标和四张统计卡，再画待审、举报、历史三张表
   function renderMod() {
     var d = MOD.data || { pending: [], handled: [], reports: [], reportHandled: [], counts: { pending: 0, reports: 0 } };
     var badge = $("modBadge");
@@ -1104,7 +1249,7 @@
     var cards = $("modCards");
     cards.replaceChildren();
     [
-      ["待审核内容", d.pending.length, d.pending.length ? "warn" : "teal", "新发的留言、楼宇留言、照片"],
+      ["待审核内容", d.pending.length, d.pending.length ? "warn" : "teal", "新发的留言、楼宇留言/照片、论坛帖子/评论"],
       ["待处理举报", d.reports.length, d.reports.length ? "warn" : "teal", "玩家在私聊里提交的"],
       ["已处理 · 审核", d.handled.length, "", "最近 100 条"],
       ["已处理 · 举报", d.reportHandled.length, "", "最近 100 条"]
@@ -1119,6 +1264,7 @@
     renderModHistory(d);
   }
 
+  // 生成“昵称 + 已禁言/已封禁标签”的单元格内容
   function modWho(r) {
     var box = el("div", "nm");
     box.append(el("span", "", r.nickname || "—"));
@@ -1127,6 +1273,7 @@
     return box;
   }
 
+  // 生成针对某个用户的“禁言 / 封号”两个按钮
   function modActionsFor(userId, nickname) {
     var wrap = el("div", "mod-acts");
     var bMute = el("button", "ad-btn small", "禁言");
@@ -1137,39 +1284,90 @@
     return wrap;
   }
 
+  // 生成待审内容的单元格：照片、论坛帖子（含查看原文）、论坛评论，或普通文本
+  function modContentCell(r) {
+    var td = el("td", "mod-body");
+    if (r.image) {
+      var img = el("img", "mod-thumb");
+      img.src = "/" + r.image;
+      img.alt = "待审照片";
+      td.append(img);
+      td.append(el("div", "mod-text", "照片（点开大图在楼宇主页）"));
+      return td;
+    }
+    if (r.kind === "forum_post") {
+      var f = r.forum || {};
+      if (!f.exists) { td.append(el("div", "mod-text", "原帖已不存在")); return td; }
+      var head = el("div", "mod-title");
+      if (f.pinned) { var pin = el("span", "tag", "置顶"); pin.style.marginRight = "6px"; head.append(pin); }
+      head.append(document.createTextNode(f.title));
+      td.append(head);
+      td.append(el("div", "mod-sub", "💬 " + f.commentCount + " 条评论 · ♥ " + f.likeCount + " 个赞"));
+      td.append(el("div", "mod-text", f.excerpt));
+      var view = el("button", "ad-btn small", "查看原文");
+      view.style.marginTop = "4px";
+      view.onclick = function () { openForumView("forum_post", f.postId); };
+      td.append(view);
+      return td;
+    }
+    if (r.kind === "forum_comment") {
+      var fc = r.forum || {};
+      if (!fc.exists) { td.append(el("div", "mod-text", "这条评论已不存在")); return td; }
+      td.append(el("div", "mod-sub", "所属帖子：" + (fc.postTitle ? "#" + fc.postId + " " + fc.postTitle : "#" + fc.postId + "（已清空）") +
+                                      (fc.postAuthor ? " · 楼主 " + fc.postAuthor : "")));
+      td.append(el("div", "mod-text", r.content));
+      var view2 = el("button", "ad-btn small", "查看原帖");
+      view2.style.marginTop = "4px";
+      view2.onclick = function () { openForumView("forum_comment", r.refId); };
+      td.append(view2);
+      return td;
+    }
+    td.append(el("div", "mod-text", r.content));
+    return td;
+  }
+
+  // 按内容类型给出“清理”前的确认文案（论坛帖子会说明连带删除的评论和赞）
+  function removeConfirm(r) {
+    if (r.kind === "forum_post" && r.forum && r.forum.exists) {
+      return "确认清理这篇论坛帖子？将连同 " + r.forum.commentCount + " 条评论、" +
+             r.forum.likeCount + " 个赞一起删除，删掉就找不回来了。";
+    }
+    if (r.kind === "forum_comment") return "确认清理这条论坛评论？帖子会保留，删掉就找不回来了。";
+    return "确认清理这条" + r.kindName + "？删掉就找不回来了。";
+  }
+
+  // 渲染“待审核内容”表：时间、类型、作者、IP、内容和通过/清理等操作，支持按类型筛选
   function renderPending(list) {
     var box = $("modPending");
     box.replaceChildren();
-    if (!list.length) { box.append(el("div", "ad-empty", "没有待审内容。有人发留言、楼宇留言或照片时会自动排到这里。")); return; }
+    $("modKind").value = MOD.filter || "";
+    var shown = MOD.filter ? list.filter(function (r) { return r.kind === MOD.filter; }) : list;
+    if (!list.length) { box.append(el("div", "ad-empty", "没有待审内容。有人发留言、楼宇留言、照片或论坛内容时会自动排到这里。")); return; }
+    if (!shown.length) { box.append(el("div", "ad-empty", "这个类型现在没有待审内容。")); return; }
     var table = el("table", "ad-ut"), thead = el("thead"), htr = el("tr");
     ["时间", "类型", "谁发的", "IP", "内容", "操作"].forEach(function (h) { htr.append(el("th", "", h)); });
     thead.append(htr);
     var tbody = el("tbody");
-    list.forEach(function (r) {
+    shown.forEach(function (r) {
       var tr = el("tr", "row");
       tr.append(el("td", "muted", r.createdAt));
-      tr.append(el("td", "", r.kindName + (r.bldName ? " · " + r.bldName : "")));
+      tr.append(el("td", "", r.kindName + (r.bldName ? " · " + r.bldName : "") + (r.stale ? " · 原内容已不存在" : "")));
       var tdWho = el("td"); tdWho.append(modWho(r)); tr.append(tdWho);
       tr.append(el("td", "ip", r.ip || "—"));
-
-      var tdBody = el("td", "mod-body");
-      if (r.image) {
-        var img = el("img", "mod-thumb");
-        img.src = "/" + r.image;
-        img.alt = "待审照片";
-        tdBody.append(img);
-      }
-      tdBody.append(el("div", "mod-text", r.kind === "bld_photo" ? "照片（点开大图在楼宇主页）" : r.content));
-      tr.append(tdBody);
+      tr.append(modContentCell(r));
 
       var tdAct = el("td");
       var acts = el("div", "mod-acts");
+      if (r.kind === "forum_post" && r.forum && r.forum.exists) {
+        var bPin = el("button", "ad-btn small", r.forum.pinned ? "取消置顶" : "置顶");
+        bPin.onclick = function () { togglePin(r.forum.postId, !r.forum.pinned); };
+        acts.append(bPin);
+      }
       var ok = el("button", "ad-btn small ok", "通过");
       ok.onclick = function () { modPost("/api/mp/admin/review/approve", { id: r.id }); };
       var rm = el("button", "ad-btn small danger", "清理");
       rm.onclick = function () {
-        modPost("/api/mp/admin/review/remove", { id: r.id },
-          "确认清理这条" + r.kindName + "？删掉就找不回来了。");
+        modPost("/api/mp/admin/review/remove", { id: r.id }, removeConfirm(r));
       };
       acts.append(ok, rm);
       tdAct.append(acts, modActionsFor(r.userId, r.nickname));
@@ -1185,6 +1383,7 @@
     box.append(table);
   }
 
+  // 渲染“玩家举报”表：举报人、被举报人、理由、内容快照和受理/驳回等操作
   function renderReports(list) {
     var box = $("modReports");
     box.replaceChildren();
@@ -1200,6 +1399,11 @@
       var tdT = el("td"); tdT.append(modWho({ nickname: r.target, muted: r.muted, banned: r.banned })); tr.append(tdT);
       tr.append(el("td", "", r.reason || "—"));
       var tdC = el("td", "mod-body");
+      if (r.kindName) {
+        var ktag = el("span", "tag", r.kindName);
+        ktag.style.marginRight = "6px";
+        tdC.append(ktag);
+      }
       tdC.append(el("div", "mod-text", r.content || "（没有附消息快照）"));
       tr.append(tdC);
       tr.append(el("td", "ip", r.ip || "—"));
@@ -1224,6 +1428,7 @@
     box.append(table);
   }
 
+  // 渲染“已处理记录”表：合并审核记录与举报记录，按时间倒序取最近 100 条
   function renderModHistory(d) {
     var box = $("modHistory");
     box.replaceChildren();
@@ -1231,16 +1436,16 @@
     (d.handled || []).forEach(function (r) {
       rows.push({ at: r.reviewedAt || r.createdAt, what: "审核 · " + r.kindName + (r.bldName ? " · " + r.bldName : ""),
         who: r.nickname, body: r.kind === "bld_photo" ? "（照片）" : r.content,
-        result: r.status === 1 ? "已通过" : "已清理", by: r.reviewer });
+        result: r.status === 1 ? "已通过" : "已清理", by: r.reviewer, src: r });
     });
     (d.reportHandled || []).forEach(function (r) {
-      rows.push({ at: r.handledAt || r.createdAt, what: "举报 · " + r.reporter + " → " + r.target,
-        who: "", body: r.reason, result: r.action === "accept" ? "已受理" : "已驳回", by: r.handler });
+      rows.push({ at: r.handledAt || r.createdAt, what: "举报 · " + (r.kindName ? r.kindName + " · " : "") + r.reporter + " → " + r.target,
+        who: "", body: r.reason, result: r.action === "accept" ? "已受理" : "已驳回", by: r.handler, src: null });
     });
     if (!rows.length) { box.append(el("div", "ad-empty", "还没有处理记录。")); return; }
     rows.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
     var table = el("table", "ad-ut"), thead = el("thead"), htr = el("tr");
-    ["处理时间", "事项", "内容", "结果", "处理人"].forEach(function (h) { htr.append(el("th", "", h)); });
+    ["处理时间", "事项", "内容", "结果", "处理人", "操作"].forEach(function (h) { htr.append(el("th", "", h)); });
     thead.append(htr);
     var tbody = el("tbody");
     rows.slice(0, 100).forEach(function (r) {
@@ -1250,24 +1455,122 @@
       tr.append(el("td", "mod-body", r.body || ""));
       tr.append(el("td", "", r.result));
       tr.append(el("td", "muted", r.by || "—"));
+      var tdAct = el("td");
+      var s = r.src;
+      if (s && (s.kind === "forum_post" || s.kind === "forum_comment") && s.forum && s.forum.exists) {
+        var acts = el("div", "mod-acts");
+        var view = el("button", "ad-btn small", "查看原文");
+        view.onclick = function () { openForumView(s.kind, s.refId); };
+        acts.append(view);
+        if (s.kind === "forum_post" && s.status === 1) {
+          var bPin = el("button", "ad-btn small", s.forum.pinned ? "取消置顶" : "置顶");
+          bPin.onclick = function () { togglePin(s.forum.postId, !s.forum.pinned); };
+          acts.append(bPin);
+        }
+        if (s.status === 1) {
+          var rm = el("button", "ad-btn small danger", "清理");
+          rm.onclick = function () {
+            modPost("/api/mp/admin/review/remove", { id: s.id }, removeConfirm(s));
+          };
+          acts.append(rm);
+        }
+        tdAct.append(acts);
+      }
+      tr.append(tdAct);
       tbody.append(tr);
     });
     table.append(thead, tbody);
     box.append(table);
   }
 
+  /* ---------------- 论坛原文查看与置顶 ---------------- */
+  // 打开“查看原文”弹窗，并拉取论坛帖子/评论的原文及评论列表
+  function openForumView(kind, id) {
+    MOD.view = null;
+    $("modView").hidden = false;
+    $("modViewTitle").textContent = "查看原文";
+    $("modViewBody").replaceChildren(el("div", "ad-empty", "正在加载…"));
+    $("modViewPin").hidden = true;
+    api("/api/mp/admin/forum/view?kind=" + encodeURIComponent(kind) + "&id=" + encodeURIComponent(id))
+      .then(function (d) { MOD.view = d; renderModView(); })
+      .catch(function (e) { $("modViewBody").replaceChildren(el("div", "ad-empty", e.message)); });
+  }
+
+  // 渲染论坛原文弹窗：标题、元信息、正文、全部评论，并控制“置顶”按钮
+  function renderModView() {
+    var d = MOD.view;
+    if (!d) return;
+    $("modViewTitle").textContent = d.kind === "forum_post" ? "论坛帖子 · #" + d.refId : "论坛评论 · #" + d.refId;
+    var box = $("modViewBody");
+    box.replaceChildren();
+    if (!d.post) {
+      box.append(el("div", "ad-empty", "帖子已被清理"));
+      $("modViewPin").hidden = true;
+      return;
+    }
+    var p = d.post;
+    $("modViewPin").hidden = d.kind !== "forum_post";
+    $("modViewPin").textContent = p.pinned ? "取消置顶" : "置顶";
+    $("modViewPin").onclick = function () { togglePin(p.id, !p.pinned); };
+
+    var head = el("div", "ad-view-meta");
+    head.append(el("span", "", "作者 " + p.author), el("span", "", p.at),
+                el("span", "", "💬 " + p.commentCount + " 条评论"), el("span", "", "♥ " + p.likeCount + " 个赞"));
+    if (p.pinned) head.append(el("span", "tag", "置顶"));
+    box.append(el("h3", "ad-view-title", p.title), head, el("div", "ad-view-text", p.content));
+
+    box.append(el("div", "ad-view-meta", "全部评论 · " + d.comments.length + " 条"));
+    if (!d.comments.length) {
+      box.append(el("div", "ad-empty", "还没有评论"));
+      return;
+    }
+    // 评论列表：被举报的那条评论加 hit 类高亮
+    var list = el("div", "ad-view-comments");
+    d.comments.forEach(function (c) {
+      var row = el("div", "ad-view-comment" + (Number(d.commentId) === Number(c.id) ? " hit" : ""));
+      var meta = el("div", "meta");
+      meta.append(el("span", "", "#" + c.id), el("span", "", c.nickname), el("span", "", c.at));
+      row.append(meta, el("div", "txt", c.content));
+      list.append(row);
+    });
+    box.append(list);
+  }
+
+  // 关闭论坛原文弹窗并清空原文数据
+  function closeForumView() {
+    $("modView").hidden = true;
+    MOD.view = null;
+  }
+
+  // 请求置顶/取消置顶某篇帖子，并同步刷新审核列表和原文弹窗
+  function togglePin(postId, on) {
+    api("/api/mp/admin/forum/pin", { method: "POST", body: { postId: postId, on: on } })
+      .then(function (r) {
+        if (MOD.data && r.pending) { MOD.data = r; renderMod(); }
+        else if (MOD.loaded) loadMod();
+        if (MOD.view && MOD.view.post && Number(MOD.view.post.id) === Number(postId)) {
+          MOD.view.post.pinned = !!r.pinned;
+          renderModView();
+        }
+      })
+      .catch(function (e) { alert("置顶失败：" + e.message); });
+  }
+
   /* 禁言弹窗 */
+  // 打开禁言弹窗：记下目标用户，填入说明并默认选中禁言 1 小时
   function openMute(userId, nickname) {
     MOD.muteUser = { id: userId, nickname: nickname };
     $("adMuteTitle").textContent = "禁言 " + nickname;
-    $("adMuteWho").textContent = "禁言期间不能发私聊、不能发留言板、不能给楼宇传照片和写留言；浏览不受影响。";
+    $("adMuteWho").textContent = "禁言期间不能发私聊、留言板、楼宇留言/照片和论坛帖子/评论，也不能点赞；浏览和登录不受影响。";
     $("adMuteErr").textContent = "";
     $("adMuteReason").value = "";
     var radios = document.querySelectorAll('input[name="mutemode"]');
     for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === "3600";
     $("adMute").hidden = false;
   }
+  // 关闭禁言弹窗并清空目标用户
   function closeMute() { $("adMute").hidden = true; MOD.muteUser = null; }
+  // 提交禁言请求：按所选时长换算到期时间戳；成功后刷新审核数据和用户表
   function submitMute() {
     if (!MOD.muteUser) return;
     var mode = document.querySelector('input[name="mutemode"]:checked').value;
@@ -1287,29 +1590,36 @@
   /* ---------------- NPC 对话（2026-11-06） ----------------
      数据全是服务端算好的（mp/server.py 的 npc_admin_payload），这里只画。
      口径：一人一角色每天一个额度；被停用的人连门都进不来（大厅在转发前就退了）。 */
+  /* NPC 对话页签的本地状态：是否已加载、接口数据、停用弹窗目标用户、当前筛选日期 */
   var NPC = { loaded: false, data: null, banUser: null, day: "" };
 
-  var NPC_VERDICT = { ok: "正常", soft: "可疑放行", block: "被拦下", quota: "超额度", banned: "已停用", rate: "太快", err: "上游失败" };
+  var NPC_VERDICT = { ok: "正常", soft: "可疑放行", block: "被拦下", quota: "超额度", banned: "已停用", rate: "太快" };
 
+  // 把 ISO 时间格式化成“月-日 时:分”（本地时间）
   function npcWhen(iso) {
     if (!iso) return "—";
     var d = new Date(iso);
     if (isNaN(d)) return String(iso);
+    // 把小于 10 的数字补成两位数
     var p = function (n) { return (n < 10 ? "0" : "") + n; };
     return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
+  // 把秒级时间戳格式化成“月-日 时:分”，0 表示永久
   function npcUntil(sec) {
     if (!sec) return "永久";
     var d = new Date(Number(sec) * 1000);
+    // 把小于 10 的数字补成两位数
     var p = function (n) { return (n < 10 ? "0" : "") + n; };
     return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
+  // 往表格行追加一个单元格并返回它
   function npcCell(tr, text, cls) {
     var td = el("td", cls || "");
     td.textContent = text === undefined || text === null ? "" : String(text);
     tr.appendChild(td);
     return td;
   }
+  // 重建表格：清空后写入表头和空的 tbody，返回 tbody 供后续追加数据行
   function npcHead(table, cols) {
     table.innerHTML = "";
     var tr = el("tr");
@@ -1321,6 +1631,7 @@
     table.appendChild(body);
     return body;
   }
+  // 清空表格并放一行“暂无数据”的占位文字（跨指定列数）
   function npcEmpty(table, text, span) {
     table.innerHTML = "";
     var body = el("tbody"), tr = el("tr"), td = el("td", "npc-empty", text);
@@ -1328,6 +1639,7 @@
     tr.appendChild(td); body.appendChild(tr); table.appendChild(body);
   }
 
+  // 带着当前筛选条件（日期、角色、关键字）拉取 NPC 对话页数据并渲染
   function loadNpc() {
     var q = [];
     if (NPC.day) q.push("day=" + encodeURIComponent(NPC.day));
@@ -1346,6 +1658,7 @@
     });
   }
 
+  // 渲染 NPC 对话页：四张统计卡、角色下拉、额度表、提问流水表和停用表
   function renderNpc() {
     var d = NPC.data || {};
     var s = d.stats || {};
@@ -1444,12 +1757,14 @@
     });
   }
 
+  // NPC 类操作成功后的统一收尾：能用返回值直接重绘就重绘，否则重新拉取，并刷新用户表
   function npcAfter(res) {
     if (res && res.stats) { NPC.data = res; NPC.loaded = true; renderNpc(); }
     else loadNpc();
     loadAll();                      // 用户表里的封禁标记也跟着变
   }
 
+  // 保存某个账号在某个角色上的每日提问上限（填 0 表示恢复默认）
   function saveLimit(userId, kind, value) {
     var daily = Number(value || 0);
     if (isNaN(daily) || daily < 0) { $("npcErr").textContent = "次数要写 0 或正整数"; return; }
@@ -1457,6 +1772,7 @@
       .then(npcAfter).catch(function (e) { $("npcErr").textContent = e.message; });
   }
 
+  // 保存所有账号默认的每日提问次数
   function saveDefault() {
     var daily = Number($("npcDefault").value || 0);
     api("/api/mp/admin/npc/default", { method: "POST", body: { daily: daily } })
@@ -1464,6 +1780,7 @@
       .catch(function (e) { $("npcErr").textContent = e.message; });
   }
 
+  // 打开“停用提问”弹窗并记下目标用户
   function openNpcBan(u) {
     NPC.banUser = u;
     $("npcBanWho").textContent = "停用「" + u.nickname + "」对「" + u.kindName + "」的提问";
@@ -1471,7 +1788,9 @@
     $("npcBanErr").textContent = "";
     $("npcBanMask").hidden = false;
   }
+  // 关闭“停用提问”弹窗并清空目标用户
   function closeNpcBan() { $("npcBanMask").hidden = true; NPC.banUser = null; }
+  // 提交停用请求：读取所选停用时长（小时，0 为永久）；成功后关闭弹窗并刷新
   function submitNpcBan() {
     if (!NPC.banUser) return;
     var u = NPC.banUser;
@@ -1486,11 +1805,13 @@
       $("npcBanErr").textContent = e.message;
     }).then(function () { $("npcBanOk").disabled = false; });
   }
+  // 解禁某个账号对某个角色的提问限制，成功后刷新 NPC 页
   function unbanNpc(userId, kind) {
     api("/api/mp/admin/npc/unban", { method: "POST", body: { userId: userId, kind: kind } })
       .then(npcAfter).catch(function (e) { $("npcErr").textContent = e.message; });
   }
 
+  // 绑定 NPC 对话页的所有交互：刷新、保存默认、筛选、搜索防抖、日期和停用弹窗
   function bindNpc() {
     $("npcRefresh").onclick = loadNpc;
     $("npcDefaultSave").onclick = saveDefault;
@@ -1504,6 +1825,7 @@
   }
 
   /* ---------------- 页签切换 ---------------- */
+  // 切换顶部页签：显示对应面板，并按需首次加载该页签数据、重绘图表
   function showPane(id) {
     var tabs = document.querySelectorAll(".ad-tab");
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle("on", tabs[i].getAttribute("data-pane") === id);
@@ -1519,6 +1841,7 @@
   }
 
   /* ---------------- 事件绑定 ---------------- */
+  // 绑定整个后台的所有事件：页签切换、各刷新按钮、弹窗、自动刷新定时器、退出登录、窗口缩放重绘等
   function bind() {
     bindNpc();
     $("adRefresh").onclick = function () {
@@ -1537,13 +1860,24 @@
     $("secRefresh").onclick = loadSec;
     $("wafRefresh").onclick = loadWaf;
     $("modRefresh").onclick = loadMod;
+    $("modKind").onchange = function () {
+      MOD.filter = this.value;
+      if (MOD.data) renderMod();
+    };
+    $("modViewClose").onclick = closeForumView;
+    $("modView").onclick = function (e) { if (e.target === $("modView")) closeForumView(); };
     $("adMuteCancel").onclick = closeMute;
     $("adMuteOk").onclick = submitMute;
     $("secMaint").onclick = toggleMaint;
     $("secAutoban").onclick = toggleAutoban;
     $("secBanNew").onclick = function () { openIpBan(""); };
+    $("secSearchBtn").onclick = searchIp;
+    $("secSearchIp").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); searchIp(); }
+    });
     $("secBanCancel").onclick = closeIpBan;
     $("secBanOk").onclick = submitIpBan;
+    // 封 IP 弹窗：只有选中“封到某个时间”时才启用时间选择框
     var ipRadios = document.querySelectorAll('input[name="ipmode"]');
     for (var ri = 0; ri < ipRadios.length; ri++) {
       ipRadios[ri].onchange = function () { $("secBanUntil").disabled = this.value !== "until"; };
@@ -1569,13 +1903,15 @@
     $("adFilter").oninput = function () { state.filter = this.value; renderUsers(); };
     $("adDetailClose").onclick = closeDetail;
     $("adMask").onclick = closeDetail;
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeDetail(); closeBan(); closeIpBan(); closeMute(); } });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") { closeDetail(); closeBan(); closeIpBan(); closeMute(); closeForumView(); } });
+    // 封号弹窗：只有选中“限制登录到某个时间”时才启用时间选择框
     var radios = document.querySelectorAll('input[name="banmode"]');
     for (var i = 0; i < radios.length; i++) {
       radios[i].onchange = function () { $("adBanUntil").disabled = this.value !== "until"; };
     }
     $("adBanCancel").onclick = closeBan;
     $("adBanOk").onclick = submitBan;
+    // 窗口大小变化后延迟 150 毫秒再重绘所有图表（防抖）
     var resizeTimer = null;
     window.addEventListener("resize", function () {
       clearTimeout(resizeTimer);
@@ -1587,6 +1923,7 @@
     bindSecHover();
   }
 
+  // 启动后台：先绑定所有事件，再检查登录状态并进入
   bind();
   boot();
 })();

@@ -8,43 +8,54 @@
 <link rel="modulepreload" href="./vendor/three.module.js">
 <link rel="modulepreload" href="./vendor/BufferGeometryUtils.js">
 <link rel="modulepreload" href="./main.js?v=20261204-dorm-key-only">
+<!-- 页面内联样式：基础布局、HUD、剧情弹层、笔记本、手机界面、启动遮罩 -->
 <style>
+  /* 页面基础：全屏、禁止滚动、深色背景与默认字体 */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #101214;
                font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; color: #e9eef4; }
   canvas { display: block; }
 
+  /* #hud：整个 HUD 覆盖层，不拦截鼠标事件 */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 
+  /* .panel：通用半透明毛玻璃面板外观 */
   .panel { background: rgba(16,20,26,.72); border: 1px solid rgba(140,170,205,.20);
            border-radius: 10px; backdrop-filter: blur(6px); }
 
+  /* 左上角标题面板：主标题 + 副标题 */
   #title { position: absolute; left: 16px; top: 14px; padding: 9px 15px; }
   #title b { display: block; font-size: 16px; letter-spacing: 1px; color: #f2f6fa; }
   #title span { font-size: 12px; color: #9fb0c3; }
 
+  /* 底部键盘操作提示条，.off 时淡出 */
   #hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
           padding: 8px 18px; font-size: 12.5px; color: #c3d2e2; white-space: nowrap;
           transition: opacity .3s; }
   #hint.off { opacity: 0; }
 
+  /* 屏幕中心准星点，.on 时显示（对准可交互物） */
   #cross { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
            border-radius: 50%; background: rgba(255,255,255,.75); box-shadow: 0 0 4px rgba(0,0,0,.6);
            opacity: 0; transition: opacity .2s; }
   #cross.on { opacity: 1; }
 
+  /* 右下角性能小提示 */
   #tip { position: absolute; right: 16px; bottom: 18px; padding: 7px 13px;
          font-size: 11.5px; color: #8a9aac; }
 
   /* ---- 剧情 UI ---- */
+  /* 右上角时钟面板：SVG 表盘 + 数字时间 */
   #clock { position: absolute; right: 16px; top: 14px; padding: 8px 12px;
            display: flex; align-items: center; gap: 10px; }
   .clockFace { width: 64px; height: 64px; display: block; }
   #clockText { font: 700 15px/1 system-ui, "Microsoft YaHei", sans-serif; color: #eaf1f8; letter-spacing: 1px; }
 
+  /* 左下角物品栏面板：手上栏 / 背包栏 */
   #inventory { position: absolute; left: 16px; bottom: 16px; padding: 9px 14px; max-width: 300px; }
   #inventory b { font-size: 12px; color: #9fb0c3; font-weight: 600; letter-spacing: .5px; }
   #invList { margin-top: 5px; font-size: 12.5px; color: #d2deeb; line-height: 1.8; }
 
+  /* 底部交互提示条（如「按 E 开门」），.on 时淡入 */
   #prompt { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%);
             padding: 7px 16px; font-size: 13px; color: #eaf1f8;
             border-color: rgba(120,200,170,.35); opacity: 0; transition: opacity .15s; }
@@ -52,6 +63,7 @@
   #prompt kbd { display: inline-block; margin-right: 7px; padding: 1px 7px; border-radius: 5px;
                 background: #4874cb; color: #fff; font: 700 11px/1.5 system-ui, sans-serif; }
 
+  /* 顶部 toast 轻提示，.on 时淡入上浮 */
   #toast { position: fixed; left: 50%; top: 16%; transform: translateX(-50%) translateY(6px);
            padding: 11px 20px; border-radius: 10px; background: rgba(20,30,40,.94);
            border: 1px solid rgba(120,180,220,.3); color: #dce9f6; font-size: 13.5px;
@@ -59,9 +71,11 @@
            max-width: 72vw; text-align: center; line-height: 1.8; }
   #toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* .overlay：全屏遮罩弹层容器（开场 / 笔记本 / 手机 / 结局） */
   .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
              background: rgba(6,9,13,.86); padding: 20px; }
   .overlay.hidden { display: none; }
+  /* .card：弹层卡片及标题、段落、引用、印章文字、按钮排版 */
   .card { background: rgba(18,23,30,.97); border: 1px solid rgba(130,170,210,.25); border-radius: 14px;
           padding: 26px 30px; max-width: 620px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
   .card h2 { margin: 0 0 12px; font-size: 20px; letter-spacing: 1px; color: #eef5fb; }
@@ -79,12 +93,15 @@
   .card button.ghost { background: rgba(30,38,50,.9); border-color: rgba(150,185,230,.35); color: #dfe9f6; }
 
   /* ---- 笔记本（纸面 + 手写体 + 翻页） ---- */
+  /* .hidden：强制隐藏 */
   .hidden { display: none !important; }
+  /* 笔记本整体：居中竖排布局，书本外框与书脊阴影 */
   .bookWrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .book { position: relative; width: 440px; height: 580px;
           filter: drop-shadow(0 24px 44px rgba(0,0,0,.55)); }
   .book::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 12px;
                   border-radius: 4px; background: linear-gradient(90deg, #26303a, #4b5967); }
+  /* .page：纸张背景（打孔、红色页边线、横线）与圆角，翻页动画的旋转面 */
   .page { position: absolute; inset: 0; overflow: hidden; border-radius: 3px 6px 6px 3px;
           background:
             radial-gradient(circle at 22px 152px, rgba(70,55,40,.20) 0 6px, transparent 7px),
@@ -97,49 +114,60 @@
             #f7f1e1;
           padding: 52px 40px 40px 66px; transform-origin: left center; backface-visibility: hidden;
           box-shadow: inset -14px 0 20px -16px rgba(60,40,20,.5); }
+  /* .page::after：纸张右下角折角阴影 */
   .page::after { content: ''; position: absolute; top: 0; right: 0; border-style: solid;
                  border-width: 0 24px 24px 0; border-color: transparent rgba(90,65,40,.14) transparent transparent; }
+  /* .pageHead：页眉手写标题，带波浪下划线 */
   .pageHead { display: inline-block; font: 13px/1.6 "KaiTi", "楷体", "STKaiti", serif;
               color: #8a785c; letter-spacing: 1px; margin-bottom: 16px; padding-bottom: 2px;
               background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='4'%3E%3Cpath d='M0 2 Q10 0 20 2 T40 2' fill='none' stroke='%238a785c' stroke-width='.8' opacity='.6'/%3E%3C/svg%3E") repeat-x 0 100%; }
+  /* .pageBody：正文楷体手写风；.ln 为行、.ink 为红笔强调 */
   .pageBody { font: 20px/28px "KaiTi", "楷体", "STKaiti", "FangSong", serif; color: #2b3a4b;
               white-space: pre-wrap; transform: rotate(-0.12deg); letter-spacing: .5px; }
   .pageBody .ln { line-height: 28px; transform-origin: left center; text-shadow: .3px .4px 0 rgba(40,60,80,.10); }
   .pageBody .ink { color: #8d2f2f; border-bottom: 1px dashed rgba(140,60,60,.45); }
+  /* 批注样式：红字、蓝字、删除线、荧光高亮 */
   .ink-red { color: #a33636; }
   .ink-blue { color: #2f4f7f; }
   .strike { text-decoration: line-through; text-decoration-thickness: 1.4px;
             text-decoration-color: rgba(90,70,60,.7); color: #6b655c; }
   .hl { background: linear-gradient(180deg, transparent 55%, rgba(255,215,90,.55) 55%); }
+  /* .u：手写下划线；.circled：用椭圆圈住重点 */
   .u { padding-bottom: 3px; background-repeat: repeat-x; background-position: 0 100%;
        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='5'%3E%3Cpath d='M0 3 Q10 0 20 3 T40 3' fill='none' stroke='%238d2f2f' stroke-width='1'/%3E%3C/svg%3E"); }
   .circled { position: relative; display: inline-block; padding: 0 3px; }
   .circled svg.circle { position: absolute; left: -9px; top: -7px; width: calc(100% + 18px);
                         height: calc(100% + 14px); overflow: visible; }
+  /* 页面涂鸦层 #nbDoodle 及箭头、叉、钥匙、猫等装饰涂鸦位置 */
   #nbDoodle { position: absolute; inset: 0; pointer-events: none; }
   #nbDoodle svg { position: absolute; }
   .d-arrow { right: 16px; bottom: 112px; width: 132px; transform: rotate(-4deg); opacity: .68; }
   .d-x { right: 34px; bottom: 118px; width: 48px; transform: rotate(6deg); opacity: .55; }
   .d-key { right: 28px; bottom: 104px; width: 86px; transform: rotate(-3deg); opacity: .55; }
   .d-cat { right: 16px; bottom: 74px; width: 116px; transform: rotate(3deg); opacity: .5; }
+  /* .pageNo：右下角手写页码 */
   .pageNo { position: absolute; right: 34px; bottom: 16px; font: 13px/1 "KaiTi", "楷体", serif; color: #9a8a6c; }
+  /* 翻页动画：.turnWrap 容器，.turning/.out/.pre 控制书页绕左边缘翻转 */
   .turnWrap { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
   .turning { transition: transform .62s cubic-bezier(.45,.05,.25,1), opacity .62s; }
   .turning::after { content: ''; position: absolute; inset: 0; pointer-events: none;
                     background: linear-gradient(90deg, rgba(40,25,10,.32), transparent 42%); }
   .turning.out { transform: perspective(1400px) rotateY(-168deg); opacity: .9; }
   .turning.pre { transform: perspective(1400px) rotateY(-168deg); opacity: .9; }
+  /* 笔记本底部按钮栏及按钮样式 */
   .bookBar { display: flex; align-items: center; gap: 14px; font-size: 13px; color: #c3d2e2; }
   .bookBar button, .phoneWrap > button { padding: 9px 16px; border-radius: 8px; cursor: pointer;
       border: 1px solid rgba(150,185,230,.35); background: rgba(30,38,50,.9); color: #dfe9f6;
       font: 600 13px/1 system-ui, "Microsoft YaHei", sans-serif; }
   .bookBar button:hover, .phoneWrap > button:hover { background: rgba(48,66,92,.95); }
+  /* 底部页码缩略按钮网格，.cur 高亮当前页 */
   #nbThumbs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; width: 440px; }
   #nbThumbs button { padding: 4px 0; font-size: 11px; border-radius: 4px; cursor: pointer;
       border: 1px solid rgba(120,160,220,.2); background: rgba(24,32,44,.8); color: #93a6bd; }
   #nbThumbs button.cur { background: #4874cb; color: #fff; }
 
   /* ---- 手机 ---- */
+  /* 手机弹层外观：外壳、刘海、状态栏、聊天头部、头像、消息气泡、输入栏 */
   .phoneWrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .phone { width: 340px; height: 620px; border-radius: 38px; background: #0b0f14;
            border: 9px solid #2a313a; position: relative; overflow: hidden;
@@ -166,6 +194,7 @@
   .phone .inputBar { padding: 10px 14px 16px; color: #6f8094; font-size: 12px;
                      border-top: 1px solid rgba(255,255,255,.08); background: rgba(20,26,34,.95); }
 
+  /* 物品栏补充样式：手上槽位、背包列表行、丢弃按钮、空状态、通用小按钮 */
   #inventory { pointer-events: auto; width: 232px; }
   .inv-slot { margin: 5px 0 8px; padding: 5px 8px; min-height: 28px; border: 1px dashed rgba(140,180,230,.3);
               border-radius: 6px; font-size: 12.5px; color: #e3edf7; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
@@ -183,6 +212,7 @@
             font: 600 11.5px/1 system-ui, "Microsoft YaHei", sans-serif; }
   .invBtn:hover { background: rgba(56,74,98,.95); }
 
+  /* #boot：启动遮罩，加载宿舍时显示，就绪后加 .off 淡出 */
   #boot { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
           background: #101214; transition: opacity .4s; }
   #boot.off { opacity: 0; pointer-events: none; }
@@ -190,11 +220,13 @@
 </style>
 </head>
 <body>
+<!-- HUD 覆盖层：标题、时钟、物品栏、提示条、性能提示、准星 -->
 <div id="hud">
   <div id="title" class="panel">
     <b>像素校园 · 16 号楼宿舍</b>
     <span>序章 · 月考前夜</span>
   </div>
+  <!-- 右上角时钟面板：SVG 表盘（时针 #clockHour、分针 #clockMin）+ 文字时间 -->
   <div id="clock" class="panel">
     <svg viewBox="0 0 100 100" class="clockFace" aria-hidden="true">
       <circle cx="50" cy="50" r="46" fill="rgba(10,16,24,.92)" stroke="rgba(150,185,220,.4)" stroke-width="2"/>
@@ -205,6 +237,7 @@
     </svg>
     <div id="clockText">23:00</div>
   </div>
+  <!-- 左下角物品栏：手上槽 #handSlot、背包列表 #bagList、翻看笔记本按钮 -->
   <div id="inventory" class="panel">
     <b>手上</b>
     <div id="handSlot" class="inv-slot">空手</div>
@@ -212,14 +245,17 @@
     <div id="bagList" class="inv-bag"></div>
     <button id="openBook" class="invBtn hidden">翻看笔记本</button>
   </div>
+  <!-- 底部交互提示 #prompt、键盘操作提示 #hint、性能提示 #tip、中心准星 #cross -->
   <div id="prompt" class="panel"></div>
   <div id="hint" class="panel">点击画面进入 · WASD 移动 · 鼠标环视 · E 互动 · Shift 加速 · Esc 退出</div>
   <div id="tip" class="panel">静止时不重绘，CPU 占用≈0</div>
   <div id="cross"></div>
 </div>
 
+<!-- 顶部 toast 轻提示容器 -->
 <div id="toast"></div>
 
+<!-- 开场卡片：背景介绍与「开始」按钮（3D 就绪前为 disabled） -->
 <div id="intro" class="overlay">
   <div class="card">
     <div class="stamp">23:00 · 16 号楼宿舍</div>
@@ -231,6 +267,7 @@
   </div>
 </div>
 
+<!-- 笔记本弹层：纸页 #nbPageBase（页眉/正文/涂鸦/页码）+ 翻页栏 + 页码缩略图 -->
 <div id="notebook" class="overlay hidden">
   <div class="bookWrap">
     <div class="book" id="book">
@@ -251,6 +288,7 @@
   </div>
 </div>
 
+<!-- 手机弹层：模拟班级群聊天界面 -->
 <div id="msg" class="overlay hidden">
   <div class="phoneWrap">
     <div class="phone">
@@ -275,6 +313,7 @@
   </div>
 </div>
 
+<!-- 结局面板：去校园地图 / 重新开始 -->
 <div id="ending" class="overlay hidden">
   <div class="card">
     <div class="stamp">序章 · 完</div>
@@ -286,11 +325,16 @@
   </div>
 </div>
 
+<!-- 启动遮罩：3D 宿舍加载期间显示 -->
 <div id="boot"><div>正在搭宿舍…</div></div>
 
+<!-- 内联脚本：加载失败 / 超时的兜底提示与诊断信息 -->
 <script>
+// 立即执行函数：保存失败状态，负责在 3D 加载出错或超时时给出可见提示
 (function () {
+  // 本轮已经报过的错误消息，非空表示已处理过失败
   var failed = '';
+  // 生成诊断文本：检测是否支持 ES 模块、WebGL 支持情况以及浏览器 UA，返回 HTML 字符串
   function diag() {
     var mod = ('noModule' in HTMLScriptElement.prototype) ? '支持' : '不支持';
     var gl = '异常';
@@ -300,6 +344,7 @@
     } catch (e) { }
     return '模块：' + mod + ' · ' + gl + '<br>浏览器：' + navigator.userAgent;
   }
+  // 统一失败处理：输入错误消息 msg；仅在 3D 尚未就绪且未报过错时，把开场按钮改成「点此刷新」并在启动遮罩显示错误与诊断信息
   function fail(msg) {
     if (window.__dormReady || failed) return;
     failed = msg;
@@ -316,16 +361,20 @@
         + msg + '<br>' + diag() + '<br>请刷新页面；如果一直这样，把上面两行发给我</div>';
     }
   }
+  // 监听全局 error 事件，转成加载失败提示
   window.addEventListener('error', function (e) {
     fail('3D 加载出错：' + String((e && e.message) || '未知错误'));
   });
   /* 开始调查按钮在 __dormReady 之前是 disabled，点不动；
      15 秒还没就绪就变成「加载失败 · 点此刷新」 */
+  // 兜底定时器：15 秒后仍未就绪（window.__dormReady 未置位）则按加载超时处理
   setTimeout(function () { fail('宿舍 3D 加载超时。'); }, 15000);
 })();
 </script>
 
+<!-- 3D 宿舍主程序（ES 模块） -->
 <script type="module" src="./main.js?v=20261204-dorm-key-only"></script>
+<!-- 手机摇杆与互动按钮控件 -->
 <script src="/dorm3d/mobile-controls.js?v=20261127-stick2" defer></script>
 </body>
 </html>

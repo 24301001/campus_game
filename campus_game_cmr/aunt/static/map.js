@@ -2,10 +2,15 @@
   "use strict";
   const W = 960, H = 600, CELL = 30;
   const baked = new WeakMap();
+  // 小工具：把数值 v 限制在 a 到 b 之间，别跑出边界。
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 把格坐标 [x, y, 宽, 高] 乘上每格 30 像素，换算成像素矩形。
   const gridRect = a => ({ x: a[0] * CELL, y: a[1] * CELL, w: a[2] * CELL, h: a[3] * CELL });
+  // 画一个实心矩形色块（四舍五入到整数像素，避免边缘发虚）。
   const fill = (g, x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  // 根据评分给档口上色：无评分灰蓝、≥4.5 红、≥4 绿、≥3 黄、其余棕。
   const tint = s => s == null ? "#adb9b6" : s >= 4.5 ? "#e97467" : s >= 4 ? "#89c89d" : s >= 3 ? "#e8c675" : "#bb917d";
+  // 算档口招牌怎么显示：洗掉括号等冗长说明、按宽度决定字号，放不下就拆两行，再放不下加省略号。
   function stallSign(name, width) {
     const clean = name.replace(/打饭窗口示意\s*(\d+)/, "窗口 $1")
       .replace(/清真区示意窗口\s*([A-Z])/, "示意 $1")
@@ -22,11 +27,13 @@
     return { lines: [first, second], size };
   }
 
+  // 把楼层资料里的摆设（桌椅、柱子等）带上像素坐标 bounds 返回。
   function fixturesFor(floor) {
     const items = floor.plan && floor.plan.fixtures;
     if (items && items.length) return items.map(item => ({ ...item, bounds: gridRect(item.rect) }));
     return [];
   }
+  // 烘焙并缓存一张楼层地面底图：地砖棋盘格、边框、灯、入口地垫和"入口"二字；同一层只画一次。
   function background(floor, layout) {
     if (baked.has(floor)) return baked.get(floor);
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -66,6 +73,7 @@
     return cv;
   }
 
+  // 在摆设上居中写白色小标签文字（宽度太窄就不写）。
   function fixtureLabel(g, text, x, y, width) {
     if (!text || width < 30) return;
     g.textAlign = "center";
@@ -73,6 +81,7 @@
     g.font = "bold 12px 'Microsoft YaHei',sans-serif";
     g.fillText(text, x, y, width - 7);
   }
+  // 画一把小椅子（可横可竖，warm 控制暖色/冷色）。
   function drawChair(g, x, y, vertical = false, warm = true) {
     const base = warm ? "#805c44" : "#4a6266";
     const seat = warm ? "#bb9268" : "#799189";
@@ -81,6 +90,7 @@
     fill(g, x + 2, y + 2, vertical ? 6 : 9, vertical ? 9 : 6, seat);
     fill(g, x + 2, y + 2, vertical ? 2 : 9, vertical ? 9 : 2, "#e1bc89");
   }
+  // 画一张桌子：圆桌、火锅桌或长桌，并在四周画好椅子。
   function drawTable(g, item) {
     const { x, y, w, h } = item.bounds;
     if (item.kind === "round_table" || item.shape === "round") {
@@ -123,6 +133,7 @@
       fill(g, x + w / 2 - 2, y + h / 2 - 2, 4, 3, "#ad805d");
     }
   }
+  // 画一盆绿植 / 花坛隔断。
   function drawPlant(g, item) {
     const { x, y, w, h } = item.bounds;
     const compact = Math.min(w, h) < 43;
@@ -136,6 +147,7 @@
       fill(g, px + 3, py + 4, 5, 5, "#b7d78a");
     }
   }
+  // 画取餐具台或自选菜台，台面上摆一排小托盘（自选台的托盘是彩色的）。
   function drawCounter(g, item, selfServe = false) {
     const { x, y, w, h } = item.bounds;
     fill(g, x + 4, y + 6, w - 4, h - 2, "rgba(42,53,54,.25)");
@@ -151,6 +163,7 @@
     fill(g, x + 6, y + h - 12, w - 12, 6, "#af7756");
     fixtureLabel(g, item.label || (selfServe ? "自选菜" : "取餐具"), x + w / 2, y + h - 18, w);
   }
+  // 按摆设的 kind 分发到对应画法（桌子、花盆、柱子、餐具台、自选台、吧台、意见台、排队区、卡座、屏幕、窗口墙、侧门、电梯等）。
   function drawFixture(g, item) {
     const { x, y, w, h } = item.bounds;
     const kind = item.kind;
@@ -241,7 +254,9 @@
     }
   }
 
+  // 食堂二维内景地图类：画场景 / 档口 / 摆设 / 阿姨，处理走路碰撞、镜头跟随和点击选中。
   class CanteenMap {
+    // 构造：记住画布、选中档口的回调、楼层/评分/缩放/镜头/玩家位置等状态；设好高清像素比并绑定画布点击。
     constructor(canvas, onSelect) {
       this.canvas = canvas; this.g = canvas.getContext("2d"); this.onSelect = onSelect;
       this.floor = null; this.layout = null; this.ratings = {}; this.selectedId = null; this.nearId = null;
@@ -252,6 +267,7 @@
       this.pixelRatio = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
       canvas.width = Math.round(W * this.pixelRatio);
       canvas.height = Math.round(H * this.pixelRatio);
+      // 点画布时：把点击位置换算成世界坐标，点中哪个档口就调 onSelect(档口 id)。
       canvas.addEventListener("click", event => {
         canvas.focus();
         const p = this.worldPoint(event);
@@ -259,18 +275,22 @@
         if (hit) this.onSelect(hit.zone.id);
       });
     }
+    // 判断点 (x, y) 是不是落在矩形 b 里面（用来判断有没有点中档口）。
     inside(x, y, b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+    // 把鼠标事件的屏幕坐标换算成地图世界坐标（考虑画布显示尺寸、缩放倍数和镜头偏移）。
     worldPoint(event) {
       const b = this.canvas.getBoundingClientRect();
       return { x: (event.clientX - b.left) * W / b.width / this.zoom + this.cam.x,
         y: (event.clientY - b.top) * H / b.height / this.zoom + this.cam.y };
     }
+    // 切换到某一层：加载插画底图、算档口和入口的像素位置、把玩家放到入口附近、预计算每个档口的服务点并重画。
     setFloor(floor) {
       this.floor = floor;
       this.illustration = null;
       this.canvas.classList.toggle("illustrated-map", Boolean(floor.plan && floor.plan.illustration));
       if (floor.plan && floor.plan.illustration) {
         const image = new Image();
+        // 插画加载完成后重画一次。
         image.onload = () => { if (this.floor === floor) this.draw(0); };
         image.src = floor.plan.illustration;
         this.illustration = image;
@@ -289,24 +309,30 @@
       this.selectedId = null; this.nearId = null; this.speech = null; this.keys.clear(); this.lastTime = 0;
       this.updateCamera(); this.draw(0);
     }
+    // 按下 / 松开一个移动方向键（记进 keys 集合，tick 时读取）。
     setControl(dir, active) { if (active) this.keys.add(dir); else this.keys.delete(dir); }
+    // 松开所有方向键并让玩家停下。
     clearControls() { this.keys.clear(); this.player.moving = false; }
+    // 朝某方向立刻小挪一步（23 像素），更新朝向、镜头和最近档口并重画（用于方向按钮和键盘首次按下）。
     nudge(dir) {
       const d = { left: [-23,0], right: [23,0], up: [0,-23], down: [0,23] }[dir];
       if (!d || !this.floor) return;
       this.player.dir = dir; this.applyMovement(...d); this.updateCamera();
       this.nearId = this.nearestWindow(); this.draw(0);
     }
+    // 设置缩放倍数（1～2.5，按 0.25 步进），更新镜头重画并返回新倍数。
     setZoom(value) {
       this.zoom = clamp(Math.round(value * 4) / 4, 1, 2.5);
       this.updateCamera(); this.draw(0);
       return this.zoom;
     }
+    // 让镜头跟着玩家：玩家在视口偏下方居中，且镜头不超出地图边界。
     updateCamera() {
       const vw = W / this.zoom, vh = H / this.zoom;
       this.cam.x = clamp(this.player.x - vw / 2, 0, Math.max(0, W - vw));
       this.cam.y = clamp(this.player.y - vh * 0.62, 0, Math.max(0, H - vh));
     }
+    // 判断某个位置能不能站人：出界、档口矩形、实心摆设都会挡路（排队区 / 窗口墙 / 侧门 / 入口等可通行）。
     blocked(x, y) {
       const b = { x: x - 8, y: y - 4, w: 16, h: 8 };
       if (b.x < 27 || b.y < 27 || b.x + b.w > W - 27 || b.y + b.h > H - 25) return true;
@@ -315,6 +341,7 @@
         ...this.layout.fixtures.filter(s => s.solid === true || (s.solid !== false && !passable.has(s.kind))).map(s => s.bounds)];
       return solids.some(s => b.x < s.x + s.w && b.x + b.w > s.x && b.y < s.y + s.h && b.y + b.h > s.y);
     }
+    // 尝试按 (dx, dy) 移动玩家：横竖分开判碰撞（可以贴墙滑动），累计走路距离用于迈腿动画，返回是否真的移动了。
     applyMovement(dx, dy) {
       const p = this.player, oldX = p.x, oldY = p.y;
       const nx = clamp(p.x + dx, 27, W - 27), ny = clamp(p.y + dy, 27, H - 25);
@@ -324,6 +351,7 @@
       p.walk += distance; p.moving = distance > .05;
       return distance > .05;
     }
+    // 每帧心跳：按时间差把按键方向变成移动（支持斜走，速度 125 像素/秒），更新朝向、位置、镜头、最近档口；返回画面是否需要重绘。
     tick(now, reducedMotion = false) {
       if (!this.floor) return false;
       const dt = this.lastTime ? Math.min(.05, Math.max(0, (now - this.lastTime) / 1000)) : 0;
@@ -343,6 +371,7 @@
       if (reducedMotion) this.player.walk = 0;
       return moved || changed || this.player.dir !== oldDir;
     }
+    // 算档口正前方的"理想服务点"：按朝向 front（东南西北）往外 23 像素。
     rawServicePoint(item) {
       const { x, y, w, h } = item.bounds;
       if (item.front === "east") return { x: x + w + 23, y: y + h / 2 };
@@ -350,6 +379,7 @@
       if (item.front === "north") return { x: x + w / 2, y: y - 23 };
       return { x: x + w / 2, y: y + h + 23 };
     }
+    // 如果理想服务点被挡住，就一圈圈向外找最近的可站立点（不远离档口边缘 82 像素）。
     findServicePoint(item) {
       const wanted = this.rawServicePoint(item);
       if (!this.blocked(wanted.x, wanted.y)) return wanted;
@@ -372,7 +402,9 @@
       }
       return best || wanted;
     }
+    // 取预计算好的服务点；没有就现算。
     servicePoint(item) { return item.service || this.rawServicePoint(item); }
+    // 找离玩家最近、距离小于 74 像素的档口 id，没有就返回 null。
     nearestWindow() {
       if (!this.layout) return null;
       let id = null, best = 74;
@@ -382,7 +414,9 @@
       }
       return id;
     }
+    // 交互：选中最近（或已靠近）的档口并通知外部，成功返回 true。
     interact() { const id = this.nearId || this.nearestWindow(); if (id) this.onSelect(id); return !!id; }
+    // 生成地图下方的操作提示文字：没平面图 / 没可定位窗口 / 已走近某窗口各说各的。
     statusText() {
       if (!this.floor) return "";
       if (!this.layout.stalls.length) return "这一层暂无可定位窗口；资料线索在下方。";
@@ -390,20 +424,26 @@
       return near ? "已走近「" + near.zone.name + "」· 按 E 查看详情" :
         "方向键 / WASD 控制阿姨 · 走近档口按 E 查看";
     }
+    // 更新全部档口评分并重画。
     setRatings(v) { this.ratings = v || {}; this.draw(0); }
+    // 设置当前选中的档口并重画。
     setSelected(id) { this.selectedId = id; this.draw(0); }
+    // 设置可操控阿姨的表情并重画。
     setEmotion(v) { this.emotion = v; this.draw(0); }
+    // 让某个档口的阿姨头顶冒出对话气泡（持续约 4.8 秒）。
     sayAtStall(id, message) {
       if (!this.layout || !this.layout.stalls.some(item => item.zone.id === id)) return;
       this.speech = { id, text: String(message || "孩子，想问什么？"), until: performance.now() + 4800 };
       this.draw(0);
     }
+    // 取一帧像素阿姨的小画布：按 朝向|模式|帧|表情 缓存，避免每帧重新画。
     sprite(dir, mode, phase, emotion) {
       const frame = phase % (mode === "walk" ? 4 : 2);
       const key = [dir, mode, frame, emotion].join("|");
       if (!this.spriteCache.has(key)) this.spriteCache.set(key, window.AuntSprite.buildSprite(dir, mode, frame, emotion));
       return this.spriteCache.get(key);
     }
+    // 画一个示意图档口：底板、评分颜色、招牌、货架/菜品、台沿、值守阿姨像素人、选中或靠近的高亮框。
     drawStall(g, item, phase) {
       const { zone, bounds: b, front } = item, { x, y, w, h } = b;
       const r = this.ratings[zone.id], score = r && r.score;
@@ -467,6 +507,7 @@
         g.lineWidth = 4; g.strokeRect(x - 2, y - 2, w + 4, h + 4);
       }
     }
+    // 在高清插画底图上叠加档口：画名字标注、前沿的值守阿姨、选中或靠近的描边。
     drawIllustratedStall(g, item, phase) {
       const { zone, bounds: b, front } = item;
       const selected = this.selectedId === zone.id;
@@ -507,6 +548,7 @@
         g.strokeRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4);
       }
     }
+    // 画一整帧画面：贴底图/插画，把摆设、档口、玩家按 y 坐标排序后依次画（近的挡住远的），最后画头顶气泡和空层提示。
     draw(phase = 0, mode = "idle") {
       if (!this.floor) return;
       const g = this.g;

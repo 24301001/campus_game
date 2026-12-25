@@ -6,6 +6,7 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.PostConstruct;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -19,11 +20,29 @@ public class JwtUtil {
     @Value("${jwt.expiration}")
     private Long expiration;
 
-    public String generateToken(Long userId, String username, String role) {
+    @PostConstruct
+    public void validateSecret() {
+        if (secret == null || secret.trim().length() < 64) {
+            throw new IllegalStateException("JWT_SECRET 未配置或长度不足 64 字符");
+        }
+        try {
+            String probe = createToken(new HashMap<String, Object>(), "startup-check");
+            if (getClaimsFromToken(probe) == null) {
+                throw new IllegalStateException("JWT_SECRET 无法完成签名/验签自检");
+            }
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("JWT_SECRET 格式不正确，需为 Base64 字符串", e);
+        }
+    }
+
+    public String generateToken(Long userId, String username, String role, Integer tokenVersion) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", userId);
         claims.put("username", username);
         claims.put("role", role);
+        claims.put("ver", tokenVersion == null ? 0 : tokenVersion);
         return createToken(claims, username);
     }
 

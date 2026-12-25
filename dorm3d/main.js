@@ -21,9 +21,11 @@ const H = 2.85;             // 层高
 const X0 = -W / 2, X1 = W / 2;
 const Z0 = -D / 2, Z1 = D / 2;   // 窗在 Z0 一侧，门在 Z1 一侧
 
+// 读取地址栏查询参数（?stats 打开性能面板，?x=&z=&yaw=&pitch= 等供调试）
 const QS = new URLSearchParams(location.search);
 const showStats = QS.has('stats');
 
+// —— 渲染基础：场景、透视相机、WebGL 渲染器 ——
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14171a);
 
@@ -39,6 +41,7 @@ renderer.toneMappingExposure = 1.06;
 document.body.appendChild(renderer.domElement);
 
 /* ============================== 程序化贴图 ============================== */
+// 用 canvas 2D 画一张程序化贴图并返回 THREE.CanvasTexture
 function canvasTex(size, draw) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -50,6 +53,7 @@ function canvasTex(size, draw) {
 }
 
 /* 木地板：8 条板、错缝、木纹 */
+// 生成木地板贴图：8 条错缝木板 + 板缝 + 随机木纹 + 整体明暗渐变
 function makeFloorTex() {
   return canvasTex(512, (g, S) => {
     const planks = 8, pw = S / planks;
@@ -88,6 +92,7 @@ function makeFloorTex() {
 }
 
 /* 墙面：极淡的乳胶漆颗粒 */
+// 生成墙面贴图：乳胶漆底色 + 极淡随机噪点颗粒
 function makeWallTex() {
   return canvasTex(256, (g, S) => {
     g.fillStyle = '#f2f1ee'; g.fillRect(0, 0, S, S);
@@ -101,6 +106,7 @@ function makeWallTex() {
 }
 
 /* 床垫：浅灰绗缝 */
+// 生成床垫贴图：浅灰底色 + 斜向绗缝线 + 织物噪点
 function makeQuiltTex() {
   return canvasTex(256, (g, S) => {
     g.fillStyle = '#d2d1cb'; g.fillRect(0, 0, S, S);
@@ -120,6 +126,7 @@ function makeQuiltTex() {
 }
 
 /* 接触阴影（家具底下的黑晕，假阴影） */
+// 生成假接触阴影贴图：中心黑、边缘透明的径向渐变
 function makeBlobTex() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
@@ -132,6 +139,7 @@ function makeBlobTex() {
   return new THREE.CanvasTexture(c);
 }
 
+// 生成各张贴图并设置平铺参数，供下面的材质表使用
 const floorTex = makeFloorTex();
 floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
 floorTex.repeat.set(2.4, 3);
@@ -192,8 +200,10 @@ const MAT = {
 
 /* ============================== 合批工具 ============================== */
 const bag = {};
+// 把一份几何体按材质 key 放进合批桶 bag，最后统一合并成一个网格
 function put(key, geo) { (bag[key] || (bag[key] = [])).push(geo); }
 
+// 创建一个平移 / 绕 Y 旋转好的盒体几何并返回（直接用于合批）
 function box(w, h, d, x = 0, y = 0, z = 0, ry = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
   if (ry) g.rotateY(ry);
@@ -202,6 +212,7 @@ function box(w, h, d, x = 0, y = 0, z = 0, ry = 0) {
 }
 
 /* 圆柱：axis = 'x' | 'y' | 'z' */
+// 创建一个沿 x / y / z 轴摆放的圆柱几何并返回（直接用于合批）
 function cyl(r, len, x, y, z, axis = 'y', seg = 10) {
   const g = new THREE.CylinderGeometry(r, r, len, seg, 1);
   if (axis === 'x') g.rotateZ(Math.PI / 2);
@@ -211,6 +222,7 @@ function cyl(r, len, x, y, z, axis = 'y', seg = 10) {
 }
 
 /* ============================== 房间壳体 ============================== */
+// 搭建房间壳体：地板、天花板、四面墙（留窗洞与门洞）、踢脚线、窗框玻璃、窗帘杆与窗帘、空调、吸顶灯、门、配电箱线管
 function buildShell() {
   // 地板 / 天花板
   const f = new THREE.PlaneGeometry(W, D); f.rotateX(-Math.PI / 2); put('floor', f);
@@ -343,6 +355,7 @@ function buildShell() {
 
 /* ============================== 上下铺 ============================== */
 /* inner = +1 表示护栏在 +x 面（床贴左墙时朝房间的一侧），-1 反之 */
+// 搭建一组上下铺铁架床：四根立柱、上下两层床框与床垫、上铺护栏、床头加高扶手、爬梯和蓝色标签
 function buildBunk(cx, cz, inner = 1) {
   const hx = 0.46, hz = 0.96;
   const x0 = cx - hx, x1 = cx + hx, z0 = cz - hz, z1 = cz + hz;
@@ -391,6 +404,7 @@ function buildBunk(cx, cz, inner = 1) {
 
 /* ============================== 床帘 ============================== */
 /* 一块带竖褶的布：先在 XY 平面做褶皱，再转到要挂的那一面 */
+// 生成一块带竖褶皱的布面几何（在 XY 平面做褶皱后旋转平移到指定位置）
 function cloth(w, h, x, y, z, ry, folds = 13, amp = 0.025) {
   const g = new THREE.PlaneGeometry(w, h, Math.max(10, Math.round(w * 36)), 4);
   const p = g.attributes.position;
@@ -406,6 +420,7 @@ function cloth(w, h, x, y, z, ry, folds = 13, amp = 0.025) {
 }
 
 /* 床帘＝以床面为底的「布盒子」：四面 + 顶。上下铺共用一个函数，保证帘高一致 */
+// 为一张床生成「布盒子」床帘（四面 + 微微下垂的顶）；若给 railY 则同时生成上铺帘架横杆
 function bedBox(cx, cz, inner, matKey, top, bottom, railY = 0) {
   const hx = 0.46, hz = 0.96;
 
@@ -449,6 +464,7 @@ function bedBox(cx, cz, inner, matKey, top, bottom, railY = 0) {
 }
 
 /* ============================== 灰色立柜（右墙一整排，8 门） ============================== */
+// 搭建右墙一排灰色立柜：柜体外壳、若干扇固定柜门、开着的一格，并给 1/2/3 号柜预留柜内隔板和灯条
 function buildLocker(zA, zB, n = 8) {
   const xb = 1.79;              // 背板（贴右墙）
   const xf = 1.24;              // 门面（朝房间）
@@ -508,6 +524,7 @@ function buildLocker(zA, zB, n = 8) {
 }
 
 /* ============================== 铁架（三层栏杆平台，左墙靠门） ============================== */
+// 搭建左墙靠门的三层栏杆铁架：四根立柱、三层带横杆的平台、顶部一圈围栏
 function buildRack(zA, zB) {
   const xb = -1.79, xf = -1.16;   // 深度 0.63 m（原来 0.52，太窄了）
   const cz = (zA + zB) / 2, L = zB - zA;
@@ -536,6 +553,7 @@ function buildRack(zA, zB) {
 }
 
 /* ============================== 拉杆行李箱（床和立柜之间的空当） ============================== */
+// 搭建一个拉杆行李箱：箱体、正面竖筋与接缝、行李贴纸、四个轮子、拉杆和提手
 function buildCase(cx, cz, w, h, d, matKey) {
   const y0 = 0.078;                     // 轮子把箱体垫起来
   const cy = y0 + h / 2;
@@ -562,6 +580,7 @@ function buildCase(cx, cz, w, h, d, matKey) {
 
 /* ============================== 灰色铁课桌 + 无靠背凳子 ============================== */
 /* 课桌长边沿 z（窗户 → 门），两人位 */
+// 搭建灰色铁课桌（两人位，长边沿 z）：台面、包边、书斗、四条腿和两端横撑
 function buildClassDesk(cx, cz) {
   const L = 1.30, Wd = 0.55, Ht = 0.76;
 
@@ -586,6 +605,7 @@ function buildClassDesk(cx, cz) {
 }
 
 /* 学校最常见的无靠背凳：两片腿架 + 顶上一块板 */
+// 搭建无靠背方凳：座板、两片腿架、底部横撑和中部连接横撑
 function buildStool(cx, cz) {
   const s = 0.32, Ht = 0.44;
   put('stoolSeat', box(s, 0.030, s, cx, Ht, cz));
@@ -602,6 +622,7 @@ function buildStool(cx, cz) {
 /* ============================== 笔记本 + 鼠标（桌上的细节） ============================== */
 /* faceDir = -1 屏幕朝 -x（左边凳子的人用）；+1 朝 +x
    注意：笔记本的「宽」是 z 方向（0.32），「深」是 x 方向（0.22） */
+// 搭建桌上的一台笔记本电脑：底座、键盘、触控板、后仰的屏幕以及发亮的面板
 function buildLaptop(cx, cz, faceDir) {
   const depth = 0.22, width = 0.32, th = 0.014;
   const y0 = 0.7755;                       // 桌面上表面（0.76 + 0.03/2）
@@ -627,6 +648,7 @@ function buildLaptop(cx, cz, faceDir) {
   put('screen', face);
 }
 
+// 搭建桌上的鼠标：压扁的球体机身 + 滚轮
 function buildMouse(mx, mz) {
   const g = new THREE.SphereGeometry(0.05, 14, 10);
   g.scale(0.62, 0.36, 1.0);                // ≈ 6 cm × 3.6 cm × 10 cm
@@ -685,6 +707,7 @@ put('cardboard', box(0.40, 0.30, 0.36, -1.55, 0.15, 2.74, 0.10));
 put('cardboard', box(0.32, 0.26, 0.30, -1.55, 0.43, 2.72, -0.06));
 
 // 假接触阴影（一次合并，一张贴图）
+// 往合批桶里放一块贴地的接触阴影面片（用透明渐变贴图伪造家具底下的黑晕）
 function blob(x, z, w, d) {
   const g = new THREE.PlaneGeometry(w, d);
   g.rotateX(-Math.PI / 2);
@@ -720,6 +743,7 @@ scene.add(staticRoot);
 
 /* ============================== 三把不同的柜子钥匙 ============================== */
 /* 单独成组，拿到就隐藏；1=红签 2=蓝签（你的） 3=黄签 */
+// 创建一把带彩色标签的钥匙模型（钥匙环 + 杆 + 齿 + 标签），返回整组以便拾取后隐藏
 function makeKey(x, y, z, tagMat, ry = 0) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0024, 6, 12), MAT.chrome);
@@ -737,11 +761,13 @@ function makeKey(x, y, z, tagMat, ry = 0) {
   scene.add(g);
   return g;
 }
+// 三把钥匙的摆放位置与标签颜色：红签在桌上、蓝签（你的）在第二张桌、黄签在铁架上
 const key1 = makeKey(0.18, 0.776, -1.28, MAT.tagRed, 0.45);    // 桌上，红签
 const key2 = makeKey(0.18, 0.776, -0.40, MAT.tagBlue, -0.30);  // 第二张桌，蓝签（你的）
 const key3 = makeKey(-1.50, 1.526, 2.02, MAT.tagYellow, 0.90); // 铁架上，黄签
 
 /* ============================== 笔记本 / 手机实物 ============================== */
+// 桌上的笔记本实物模型（蓝色封面 + 内页），可拾取，拾取后隐藏
 const notebookProp = new THREE.Group();
 const nbCover = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.016, 0.29), MAT.blue);
 const nbPages = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.012, 0.275), MAT.paper);
@@ -751,6 +777,7 @@ notebookProp.position.set(-1.52, 1.528, 1.62);
 notebookProp.rotation.y = 0.16;
 scene.add(notebookProp);
 
+// 桌上的手机实物模型（深色机身 + 屏幕），查看通知后隐藏
 const phoneProp = new THREE.Group();
 const phoneBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.008, 0.15), MAT.dark);
 const phoneScr = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.002, 0.135), MAT.screen);
@@ -761,11 +788,14 @@ phoneProp.rotation.y = 0.12;
 scene.add(phoneProp);
 
 /* ============================== 1/2/3 号柜门（能开） ============================== */
+// 1/2/3 号柜门的布局常量：起始 z、门缝宽度、单扇门宽度
 const LK_Z0 = -0.12;
 const LK_GAP = 0.015;
 const LK_DW = ((3.04 + 0.14) - 0.04 - 5 * LK_GAP) / 6;
+// 根据柜门序号计算该扇门中心的 z 坐标（0 号在最靠窗一端）
 const lockerDoorZ = i => LK_Z0 + i * (LK_DW + LK_GAP) + LK_DW / 2;
 
+// 创建一扇可开合的立柜门（门板 + 把手 + 锁孔 + 彩色标签），单独成组以便旋转做开门动画
 function makeLockerDoor(i, tagMat) {
   const zc = lockerDoorZ(i);
   const g = new THREE.Group();
@@ -787,6 +817,7 @@ function makeLockerDoor(i, tagMat) {
   return g;
 }
 
+// 三扇可开合柜门的实例，以及各柜的开合状态与动画状态
 const lockerDoors = {
   1: makeLockerDoor(1, MAT.tagRed),
   2: makeLockerDoor(2, MAT.tagBlue),
@@ -796,6 +827,7 @@ const lockerOpen = { 1: false, 2: false, 3: false };
 const lockerAnim = { 1: null, 2: null, 3: null };
 
 /* 柜里的东西 */
+// 创建柜内物品：手电筒（筒身 + 灯头 + 镜片），放在指定 z 位置的柜内
 function makeFlashlight(zc) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.15, 12), MAT.dark);
@@ -812,6 +844,7 @@ function makeFlashlight(zc) {
   return g;
 }
 
+// 创建柜内物品：双肩背包（包身 + 前袋 + 两条背带），放在指定 z 位置的柜内
 function makeBackpack(zc) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.11), MAT.bag);
@@ -828,6 +861,7 @@ function makeBackpack(zc) {
   return g;
 }
 
+// 三个柜子里的物品配置：模型组、物品名、是否已被拿走
 const lockerItems = {
   1: { group: makeFlashlight(lockerDoorZ(1)), name: '手电筒', taken: false },
   2: { group: makeKey(1.52, 1.02, lockerDoorZ(2), MAT.tagBlue, 1.1), name: '宿舍钥匙', taken: false },
@@ -835,6 +869,7 @@ const lockerItems = {
 };
 
 /* ============================== 灯光 ============================== */
+// 灯光：半球光 + 环境光打底，方向光当窗外阳光，点光源模拟吸顶灯管
 scene.add(new THREE.HemisphereLight(0xffffff, 0xd6cbbd, 0.72));
 scene.add(new THREE.AmbientLight(0xffffff, 0.10));
 
@@ -853,8 +888,10 @@ try { renderer.compile(scene, camera); } catch (e) { console.warn('[dorm] compil
 
 /* ============================== 行走与碰撞 ============================== */
 const EYE = 1.62, R = 0.26;
+// 把数值限制在 [a, b] 区间内
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
+// 玩家状态：眼高 EYE、碰撞半径 R、初始位置（门内侧）与视角朝向
 let px = 0.30, pz = 2.72, yaw = 0.05, pitch = -0.02;
 
 /* 调试用：?x=&z=&yaw=&pitch= 可以直接把镜头放到指定位置 */
@@ -865,9 +902,11 @@ let px = 0.30, pz = 2.72, yaw = 0.05, pitch = -0.02;
   if (q.has('yaw')) yaw = +q.get('yaw');
   if (q.has('pitch')) pitch = +q.get('pitch');
 }
+// 视角交互状态：拖拽中、上次鼠标坐标、指针是否锁定、是否需要重绘
 let dragging = false, lastX = 0, lastY = 0, locked = false;
 let dirty = true;
 
+// 碰撞阻挡盒列表：每件家具在 xz 平面上的包围矩形（x0/x1/z0/z1）
 const blockers = [
   { x0: -1.76, x1: -0.84, z0: -3.01, z1: -1.09 },
   { x0: -1.76, x1: -0.84, z0: -0.98, z1: 0.94 },
@@ -885,6 +924,7 @@ const blockers = [
   { x0: 0.39, x1: 0.73, z0: -1.10, z1: -0.76 },   // 第二张的右凳
 ];
 
+// 碰撞处理：把玩家限制在房间内，并把与家具包围盒重叠的位置沿最近方向推到盒外，返回修正后的 [x, z]
 function collide(x, z) {
   x = clamp(x, X0 + R + 0.04, X1 - R - 0.04);
   z = clamp(z, Z0 + R + 0.04, Z1 - R - 0.04);
@@ -904,21 +944,26 @@ function collide(x, z) {
   return [x, z];
 }
 
+// 键盘按键状态表与手机摇杆输入轴（x 横向、y 纵向）
 const keys = Object.create(null);
 const mobileAxis = { x: 0, y: 0 };
+// 键盘按下：记录按键；R 键复位到初始位置；方向键等拦截默认滚动行为
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyR') { px = 0.30; pz = 2.72; yaw = 0.05; pitch = -0.02; dirty = true; }
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
+// 键盘松开：清除对应按键状态
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 const canvas = renderer.domElement;
+// 点击画面（非触屏设备）时请求指针锁定，进入鼠标转视角模式
 canvas.addEventListener('click', () => {
   if (window.matchMedia && matchMedia('(pointer:coarse)').matches) return;
   if (!locked && canvas.requestPointerLock) canvas.requestPointerLock();
 });
 
+// 指针锁定状态变化时切换提示条与准星的显示，并标记重绘
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   document.getElementById('hint').classList.toggle('off', locked);
@@ -926,6 +971,7 @@ document.addEventListener('pointerlockchange', () => {
   dirty = true;
 });
 
+// 鼠标移动：锁定时用 movement 转动视角；未锁定时按住拖拽转动视角
 document.addEventListener('mousemove', e => {
   if (locked) {
     yaw -= e.movementX * 0.0022;
@@ -939,11 +985,14 @@ document.addEventListener('mousemove', e => {
   }
 });
 
+// 在画面上按下鼠标：未锁定时开始拖拽视角
 canvas.addEventListener('mousedown', e => {
   if (!locked) { dragging = true; lastX = e.clientX; lastY = e.clientY; }
 });
+// 松开鼠标：结束拖拽
 addEventListener('mouseup', () => { dragging = false; });
 
+// 窗口尺寸变化：同步相机宽高比、调整渲染器尺寸并标记重绘
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -952,15 +1001,18 @@ addEventListener('resize', () => {
 });
 
 /* ============================== 序章 · 剧情 ============================== */
+// 简写：按选择器取 DOM 元素
 const $ = s => document.querySelector(s);
 
 const MSG_TEXT = '教务处刚清点完：明天的高数月考试卷在 302 少了 3 份。现在暂按遗失处理，保安已经在查；今晚找不到，就启用 B 卷。';
 
+// 剧情状态：各阶段标记、背包物品列表、手持物品和已打开的柜子集合
 const story = { msg: false, name: false, key2: false, locker2: false, done: false };
 const backpack = [];
 let hand = null;
 const openedLockers = new Set();
 
+// 三个衣柜的剧情配置：编号、需要的钥匙名、柜内物品名和打开后的提示文字
 const LOCKERS = {
   locker1: { n: 1, key: '1 号柜钥匙（红签）', item: '手电筒',
              text: '打开 1 号柜：里面是一个手电筒，收下了。' },
@@ -970,10 +1022,13 @@ const LOCKERS = {
              text: '打开 3 号柜：里面是一个背包，收下了。' },
 };
 
+// 判断当前是否有弹窗 / 笔记本等界面打开（打开时暂停移动与交互）
 function isUIOpen() { return !!document.querySelector('.overlay:not(.hidden)'); }
+// 屏幕左上角的目标提示 HUD 元素
 const missionHud = document.createElement('div');
 missionHud.style.cssText = 'position:fixed;top:110px;left:16px;z-index:90;max-width:360px;padding:12px 16px;border:1px solid #dbbf70;border-radius:10px;background:rgba(15,22,32,.94);color:#fff2c9;font:600 15px/1.55 Microsoft YaHei,sans-serif;pointer-events:none';
 document.body.appendChild(missionHud);
+// 刷新目标提示文字：按当前剧情进度（看手机 → 拿蓝签钥匙 → 开 2 号柜 → 出门）显示下一步
 function updateMission() {
   let text;
   if (!story.phoneRead) text = '目标：查看桌上的手机 · 靠近后按 E，了解发生了什么；然后寻找蓝签钥匙。';
@@ -984,17 +1039,21 @@ function updateMission() {
   missionHud.textContent = text;
 }
 setInterval(updateMission, 300);
+// 在目标清单里把某个条目标记为已完成（如 msg / key / locker / name / exit）
 function markObj(k) { const li = document.querySelector(`[data-obj="${k}"]`); if (li) li.classList.add('done'); }
 
 /* ---- 剧情时钟：23:00 开始，10 分钟现实时间走到 06:00 ---- */
+// 剧情时钟常量：localStorage 键名、起始时刻 23:00、剧情跨度 7 小时、对应现实 10 分钟
 const CLOCK_KEY = 'dormStoryStart';
 const CLOCK_START = 23 * 60;   // 23:00
 const CLOCK_SPAN = 420;        // 7 小时
 const CLOCK_REAL = 600;        // 一场 10 分钟
 
+// 重置剧情计时起点：把当前时间戳写入 localStorage
 function resetStoryStart() {
   try { localStorage.setItem(CLOCK_KEY, String(Date.now())); } catch (e) { }
 }
+// 计算当前虚拟剧情时间（分钟）：从 23:00 起按现实时间比例推进，最多到 06:00
 function virtualMinutes() {
   let t0 = 0;
   try { t0 = +localStorage.getItem(CLOCK_KEY) || 0; } catch (e) { }
@@ -1002,6 +1061,7 @@ function virtualMinutes() {
   const sec = Math.max(0, (Date.now() - t0) / 1000);
   return Math.min(CLOCK_START + (sec / CLOCK_REAL) * CLOCK_SPAN, CLOCK_START + CLOCK_SPAN);
 }
+// 刷新界面时钟：更新数字时间以及时针、分针的旋转角度
 function updateClock() {
   const v = virtualMinutes();
   const h = Math.floor(v / 60) % 24;
@@ -1015,6 +1075,7 @@ function updateClock() {
 }
 setInterval(updateClock, 500);
 updateClock();
+// 刷新背包界面：显示手持物品、背包列表（拿到手上 / 丢弃按钮）以及是否显示「翻开笔记本」按钮
 function renderInv() {
   const hs = $('#handSlot');
   if (hand) {
@@ -1033,6 +1094,7 @@ function renderInv() {
       `<div class="inv-row"><span class="nm">${name}</span>` +
       `<button type="button" data-take="${i}">拿到手上</button>` +
       `<button type="button" class="drop" data-drop="${i}">丢弃</button></div>`).join('');
+    // 背包里「拿到手上」按钮：把该物品与当前手持物品交换
     bl.querySelectorAll('[data-take]').forEach(b => b.onclick = () => {
       const i = +b.dataset.take, name = backpack[i];
       backpack.splice(i, 1);
@@ -1040,6 +1102,7 @@ function renderInv() {
       hand = name;
       renderInv();
     });
+    // 背包里「丢弃」按钮：从背包移除该物品并弹出提示
     bl.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => {
       const i = +b.dataset.drop, name = backpack[i];
       backpack.splice(i, 1);
@@ -1052,12 +1115,15 @@ function renderInv() {
   if (ob) ob.classList.toggle('hidden', !(backpack.includes('笔记本') || hand === '笔记本'));
 }
 
+// 把物品加入背包并刷新背包界面
 function addToBag(name) {
   backpack.push(name);
   renderInv();
 }
 
+// toast 提示条的自动隐藏定时器句柄
 let toastTimer = 0;
+// 在屏幕上弹出一条提示条（toast），ms 毫秒后自动消失
 function toast(text, ms = 3000) {
   const t = $('#toast');
   t.innerHTML = text;
@@ -1066,13 +1132,16 @@ function toast(text, ms = 3000) {
   toastTimer = setTimeout(() => t.classList.remove('on'), ms);
 }
 
+// 打开指定选择器的遮罩层 / 弹窗，并先退出指针锁定
 function openOverlay(sel) {
   $(sel).classList.remove('hidden');
   if (document.pointerLockElement) document.exitPointerLock();
 }
+// 关闭指定选择器的遮罩层 / 弹窗
 function closeOverlay(sel) { $(sel).classList.add('hidden'); }
 
 /* 笔记本：二十页，纸面 + 手写体；第二十页藏着名字 */
+// 笔记本的二十页内容：每页的标题、正文（手写笔记）以及部分页面的涂鸦 SVG
 const PAGES = [
   { head: '9 月 18 日 · 晴', body: `高数：中值定理
 拉格朗日：f(b)−f(a)=f′(ξ)(b−a)
@@ -1259,6 +1328,7 @@ compromise 妥协
 ];
 
 /* 每页再补几行，让纸面写满，别空着 */
+// 为每页追加三行零碎笔记，让纸面写满（按页序一一对应）
 const EXTRA = [
   ['作业：P38 习题 1–3', '下节课随堂测，提前看 4.1', '（ξ 在开区间内，别写成 [a,b]）'],
   ['作业：P53 3-6、3-8', '秩的几何意义：列空间的维数', '（明天带计算器）'],
@@ -1284,6 +1354,7 @@ const EXTRA = [
 PAGES.forEach((p, i) => { p.body += '\n' + (EXTRA[i] || []).join('\n'); });
 
 /* 再补一轮零碎笔记（第 1 页已经写满，不加） */
+// 第二轮追加的零碎笔记，第 1 页已写满故为空
 const EXTRA2 = [
   [],
   ['（秩的题先化阶梯）', '（计算器！）'],
@@ -1308,8 +1379,10 @@ const EXTRA2 = [
 ];
 PAGES.forEach((p, i) => { if (EXTRA2[i].length) p.body += '\n' + EXTRA2[i].join('\n'); });
 
+// 当前笔记本显示的页码（1~20）
 let nbPage = 1;
 
+// 渲染笔记本第 n 页：标题、带手写抖动效果的逐行正文、涂鸦、页码与缩略图高亮；翻到第 20 页时触发姓名剧情标记
 function renderPage(n) {
   const p = PAGES[n - 1];
   $('#nbHead').textContent = p.head;
@@ -1330,7 +1403,9 @@ function renderPage(n) {
   }
 }
 
+// 是否正在翻页动画中（防止连续点击）
 let flipping = false;
+// 用两段 CSS 过渡把笔记本从当前页翻到第 n 页（dir > 0 向后翻，< 0 向前翻）
 function flipTo(n, dir) {
   if (flipping || n < 1 || n > 20 || n === nbPage) return;
   flipping = true;
@@ -1361,6 +1436,7 @@ function flipTo(n, dir) {
   }, 270);
 }
 
+// 初始化笔记本界面：生成 1~20 页的缩略图按钮并先显示第 1 页
 function initNotebook() {
   const thumbs = $('#nbThumbs');
   for (let i = 1; i <= 20; i++) {
@@ -1373,6 +1449,7 @@ function initNotebook() {
 }
 
 /* 交互 */
+// 处理一次交互（按 E 或手机交互按钮）：按 id 分别处理笔记本、手机、三把钥匙、三个柜子和宿舍门
 function interact(id) {
   if (id === 'notebook') {
     if (notebookProp.visible) {
@@ -1449,6 +1526,7 @@ function interact(id) {
 }
 
 /* 可交互点：按距离 + 朝向选最近的 */
+// 各交互点的配置：id、坐标、可交互半径和默认动作文字
 const POIS = [
   { id: 'notebook', x: -1.52, z: 1.62, r: 1.15, verb: '翻看笔记本' },
   { id: 'phone', x: 0.12, z: -0.75, r: 1.00, verb: '看手机' },
@@ -1461,6 +1539,7 @@ const POIS = [
   { id: 'door', x: 0.30, z: 3.14, r: 1.40, verb: '出门' },
 ];
 
+// 找出当前可交互的目标：在交互半径内、朝向大致对着、且距离最近的那个交互点
 function activePOI() {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   let best = null, bd = 1e9;
@@ -1479,6 +1558,7 @@ function activePOI() {
   return best;
 }
 
+// 生成交互提示中显示的动作文字，会根据柜子是否已开、物品是否已取、手持物品而变化
 function poiVerb(p) {
   if (p.id.startsWith('locker')) {
     const n = +p.id.slice(6);
@@ -1496,7 +1576,9 @@ function poiVerb(p) {
   return p.verb;
 }
 
+// 上一次显示的提示文字，避免每帧重复写 DOM
 let lastPrompt = '';
+// 刷新画面中央的交互提示（如「按 E 翻看笔记本」），有界面打开时隐藏
 function updatePrompt() {
   const el = $('#prompt');
   if (isUIOpen()) {
@@ -1512,6 +1594,7 @@ function updatePrompt() {
   }
 }
 
+// 按 E 键时对当前可交互目标执行交互（有界面打开时不响应）
 addEventListener('keydown', e => {
   if (e.code === 'KeyE' && !isUIOpen()) {
     const p = activePOI();
@@ -1520,6 +1603,7 @@ addEventListener('keydown', e => {
 });
 
 /* 从按钮点击（用户手势）里直接锁鼠标，不用再点一次画面 */
+// 进入游玩状态：标记需要重绘；桌面端直接从按钮点击手势里请求指针锁定
 function enterPlay() {
   dirty = true;
   if (window.matchMedia && matchMedia('(pointer:coarse)').matches) return;
@@ -1528,7 +1612,9 @@ function enterPlay() {
   } catch (e) { }
 }
 
+// 开场是否已开始过（防止重复触发）
 let introStarted = false;
+// 开始剧情：重置剧情时钟、关闭开场卡片、记录已看开场通知、弹出目标提示并进入游玩
 function startStory() {
   if (introStarted) return;
   introStarted = true;
@@ -1540,24 +1626,35 @@ function startStory() {
   toast('先找桌上的蓝签钥匙，打开 2 号柜拿门钥匙，再去保安室打听。');
   enterPlay();
 }
+// 开场「开始调查」按钮点击后开始剧情
 $('#btnIntro').onclick = startStory;
 // 手机/触屏：click 偶尔被吃掉，pointerup 兜底
+// 开场按钮的 pointerup 兜底处理（触屏上 click 偶尔不触发）
 $('#btnIntro').addEventListener('pointerup', (e) => {
   e.preventDefault(); e.stopPropagation(); startStory();
 }, true);
+// 笔记本「关闭」按钮：关闭笔记本并重新进入游玩
 $('#nbClose').onclick = () => { closeOverlay('#notebook'); enterPlay(); };
+// 笔记本「上一页」按钮
 $('#nbPrev').onclick = () => flipTo(Math.max(1, nbPage - 1), -1);
+// 笔记本「下一页」按钮
 $('#nbNext').onclick = () => flipTo(Math.min(20, nbPage + 1), 1);
+// 背包里的「翻开笔记本」按钮：打开笔记本弹窗
 $('#openBook').onclick = () => openOverlay('#notebook');
+// 手机通知「关闭」按钮：关闭弹窗、把手机模型放回桌上并重新进入游玩
 $('#msgClose').onclick = () => {
   closeOverlay('#msg');
   phoneProp.visible = true;
   dirty = true;
   enterPlay();
 };
+// 「前往地图」按钮：跳转到主页面对应剧情节点
 $('#btnGoMap').onclick = () => { window.location.href = '/?story=1&night=1&dormDone=1'; };
+// 「重新开始」按钮：刷新页面重来
 $('#btnReplay').onclick = () => location.reload();
+// 通知外部脚本：宿舍模块已加载完成
 window.__dormReady = true;
+// 启用开场按钮（脚本已就绪，可以点击「开始调查」）
 {
   const introBtn = $('#btnIntro');
   if (introBtn) { introBtn.disabled = false; introBtn.textContent = '开始调查'; }
@@ -1580,15 +1677,22 @@ if (QS.has('nb')) {
 // 调试/验收口
 window.__stage1 = { interact, story, get bag() { return backpack; }, get hand() { return hand; },
   renderPage, flipTo, activePOI,
+  // 手机端 / 触控接口（配合手机摇杆控件使用）
   mobile: {
+    // 模拟某个按键按下 / 抬起
     move: (code, down) => { keys[code] = !!down; dirty = true; },
+    // 设置虚拟摇杆轴（x 横向、y 纵向，范围 -1~1）
     moveAxis: (x, y) => { mobileAxis.x = clamp(x, -1, 1); mobileAxis.y = clamp(y, -1, 1); dirty = true; },
+    // 转动视角（dx / dy 为拖动像素增量）
     look: (dx, dy) => { yaw -= dx * 0.0035; pitch = clamp(pitch - dy * 0.0035, -1.35, 1.35); dirty = true; },
+    // 模拟按一次交互键（有界面打开时不响应）
     interact: () => { if (!isUIOpen()) { const p = activePOI(); if (p) interact(p.id); } }
   },
+  // 设置相机位置与朝向（调试用）
   setCam: (x, z, y = 0, p = 0) => { px = x; pz = z; yaw = y; pitch = p; dirty = true; } };
 
 /* ============================== 主循环（静止不重绘） ============================== */
+// 每帧更新：根据键盘 / 手机摇杆输入计算移动并做碰撞，同步相机位置与视角；有界面打开时暂停
 function update(dt) {
   if (isUIOpen()) return false;
   let fwd = 0, str = 0;
@@ -1617,8 +1721,10 @@ function update(dt) {
   return moved;
 }
 
+// 主循环计时用：上一帧时间戳、是否已隐藏加载遮罩
 let last = performance.now();
 let booted = false;
+// 主循环：刷新交互提示、更新移动和柜门开合动画，仅在移动或有变化时渲染（静止不重绘），首帧后隐藏加载遮罩
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.min((now - last) / 1000, 0.05);
@@ -1655,4 +1761,5 @@ function tick(now) {
 requestAnimationFrame(tick);
 
 /* 给后面接玩法留个口 */
+// 暴露场景、相机、渲染器与碰撞盒，供后续玩法或调试使用
 window.__dorm = { scene, camera, renderer, blockers };

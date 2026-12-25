@@ -34,6 +34,7 @@ PRICE_TYPES = {
 }
 
 
+# 把本地回答切成安全的小段：如果句子里有价格/时间/评分/来源/“待核”等敏感信息或换行，就整段当成一块不可拆
 def _local_fragments(reply):
     """Keep risky facts and their caveats in one indivisible original fragment."""
     if SENSITIVE_FACTS.search(reply) or "\n" in reply:
@@ -44,6 +45,7 @@ def _local_fragments(reply):
     return [reply]
 
 
+# 把一条推荐菜“……历史活动价 ¥8.4，现价待核。”。
 def _recommendation_fragment(lead):
     dish = str(lead.get("dish") or "").strip()
     if not dish:
@@ -66,6 +68,7 @@ def _recommendation_fragment(lead):
     return "%s%s：%s；%s。" % (prefix, where, dish, price_text)
 
 
+# 把本地回答片段和前 4 条推荐菜片段收集成编号清单，并返回必须保留的编号（本地回答那几段）。
 def _fragments(result):
     local = _local_fragments(result["reply"])
     fragments = list(local)
@@ -76,6 +79,7 @@ def _fragments(result):
     return fragments, list(range(len(local)))
 
 
+# 校验模型返回的 JSON
 def _selected_indices(content, count, required):
     data = json.loads(content)
     if not isinstance(data, dict) or set(data) != {"indices"}:
@@ -90,6 +94,7 @@ def _selected_indices(content, count, required):
     return sorted(indices)
 
 
+# 总出口：没有密钥或端点不合法就直接返回本地回答；否则把问题和片段发给模型挑编号，校验通过后拼回原文，任何失败都退回本地回答。
 def respond(question: str, result: dict) -> str:
     """Select original local fact fragments, or use the complete local reply."""
     local_reply = result["reply"]

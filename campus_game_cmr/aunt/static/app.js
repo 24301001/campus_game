@@ -1,6 +1,7 @@
 (function () {
   "use strict";
 
+// 小工具：$ 是 document.querySelector 的缩写，按选择器找页面元素。
   const $ = selector => document.querySelector(selector);
   const authScreen = $("#auth-screen");
   const appScreen = $("#app-screen");
@@ -13,13 +14,16 @@
   let voiceActive = false;
   let voiceBase = "";
   let voiceHadError = false;
+// 创建食堂二维地图实例；玩家选中档口时回调 selectStall 去加载详情。
   const map = new window.CanteenMap($("#floor-map"), selectStall);
+// 整个页面的"状态盒子"：当前用户、食堂目录、选中的食堂/楼层/档口、评分、对话列表、表情等都在这里。
   const state = {
     user: null, catalog: null, canteen: null, floor: null, ratings: {}, selectedStall: null,
     conversations: [], conversationId: null, loadVersion: 0,
     authMode: "login", emotion: "neutral", talkUntil: 0, sending: false
   };
 
+// 小工具：造一个指定标签、class 和文字的新元素并返回。
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -35,6 +39,7 @@
      /static/... 会落到地图根上（既不过代理也找不到文件）而 404，所以在**唯一出口**这里
      集中补一次，六个消费点（楼层图 + 五处链接）一起修好，以后服务端再加同类字段也自动覆盖。
      独立运行时 PREFIX 是空串，原样返回。⚠️ 只动以 /static/ 开头的字符串，其余数据一个字不碰。 */
+// 给返回数据里所有以 /static/ 开头的链接补上 PREFIX（嵌在校园地图里时是 /cmr）；独立运行时原样返回。
   function prefixStatic(value) {
     if (!PREFIX) return value;
     if (typeof value === "string") return value.indexOf("/static/") === 0 ? PREFIX + value : value;
@@ -46,6 +51,7 @@
     return value;
   }
 
+// 统一发请求的小弟：带 cookie 请求后端、解析 JSON；非成功状态抛带中文提示和状态码的错误；成功数据补前缀后返回。
   async function api(path, options = {}) {
     const response = await fetch(PREFIX + path, {
       credentials: "same-origin",
@@ -63,6 +69,7 @@
     return prefixStatic(data);
   }
 
+// 在指定的提示位置显示错误文字；message 为空就隐藏提示。
   function setError(node, message) {
     node.textContent = message || "";
     node.hidden = !message;
@@ -70,10 +77,12 @@
 
   /* ⭐ 第四十五轮：撤掉"被地图嵌着时的开机纱幕"（见 index.html 的 <head> 与 styles.css 末尾）。
      ⚠️ `showAuth` **也**必须撤：中途 401 时得露出**真的**登录表单，不能把人冻在纱幕上。 */
+// 作用：撤掉"被校园大地图嵌着时的开机纱幕"——去掉 html 上的 aunt-embed 类。
   function unembed() {
     try { document.documentElement.classList.remove("aunt-embed"); } catch (_) {}
   }
 
+// 回到登录界面：停掉语音、松开方向键、清空登录状态，露出登录框并隐藏主界面。
   function showAuth() {
     if (recognition && voiceActive) recognition.abort();
     map.clearControls();
@@ -85,6 +94,7 @@
     appScreen.hidden = true;
   }
 
+// 切换聊天框上方阿姨大图的四种表情（neutral 平静 / happy 开心 / thinking 思考 / concerned 关切），同时更新心情文字和读屏标签。
   function showAuntEmotion(value) {
     const emotion = ["neutral", "happy", "thinking", "concerned"].includes(value) ? value : "neutral";
     const labels = {
@@ -99,6 +109,7 @@
     $("#aunt-mood").textContent = labels[emotion][0];
   }
 
+// 登录成功后进入主界面：拉食堂目录、评分、对话列表，填食堂下拉框和楼层按钮，打开最近一段对话并显示"小纸条"回顾。
   async function showApp(user) {
     const [catalog, ratings, conversations] = await Promise.all([
       api("/api/canteens"), api("/api/ratings"), api("/api/conversations")
@@ -133,6 +144,7 @@
 
   /* 进门的「小纸条」：上次聊到哪儿、要不要接着聊。
      有历史才出现；点两个按钮之一、或开始打字，就收起来 —— 它只是开场，不挡聊天。 */
+// 把时间说成"今天 / 昨天 / 几月几日"，给进门小纸条用。
   function recapWhen(value) {
     const date = new Date(value);
     if (isNaN(date)) return "";
@@ -144,6 +156,7 @@
     return (date.getMonth() + 1) + "月" + date.getDate() + "日";
   }
 
+// 拼出进门的"小纸条"：上次什么时候问了什么、一共问过几次；没有历史就隐藏。
   async function showRecap(conversations) {
     const card = $("#recap-card");
     if (!card) return;
@@ -161,11 +174,13 @@
     card.hidden = false;
   }
 
+// 收起进门的小纸条。
   function hideRecap() {
     const card = $("#recap-card");
     if (card) card.hidden = true;
   }
 
+// 重画左侧对话列表（标题 + 消息条数，当前对话高亮，点击切换）。
   function renderConversations() {
     const list = $("#conversation-list");
     list.replaceChildren();
@@ -179,11 +194,13 @@
     }
   }
 
+// 重新向后端拉一遍对话列表，然后重画。
   async function refreshConversations() {
     state.conversations = await api("/api/conversations");
     renderConversations();
   }
 
+// 打开某段对话：拉它的历史消息并逐条画出来；空对话放欢迎语；用版本号防止快速切换时旧结果覆盖新画面。
   async function openConversation(id) {
     hideRecap();
     const version = ++state.loadVersion;
@@ -200,17 +217,20 @@
     scrollMessages();
   }
 
+// 新建一段对话 → 刷新对话列表 → 打开它。
   async function newConversation() {
     const conversation = await api("/api/conversations", { method: "POST" });
     await refreshConversations();
     await openConversation(conversation.id);
   }
 
+// 点"＋ 新对话"按钮：新建对话并打开。
   $("#new-conversation").addEventListener("click", async () => {
     try { await newConversation(); } catch (error) { setError($("#chat-error"), error.message); }
   });
 
   // 小纸条上的两个选择：接着上次聊 / 换个话题。
+// 小纸条"接着上次聊"：打开上次那段对话。
   $("#recap-continue").addEventListener("click", async () => {
     hideRecap();
     const last = state.lastConversation;
@@ -219,6 +239,7 @@
     }
     chatInput.focus();
   });
+// 小纸条"换个话题"：新建一段对话。
   $("#recap-new").addEventListener("click", async () => {
     hideRecap();
     try { await newConversation(); } catch (error) { setError($("#chat-error"), error.message); }
@@ -227,6 +248,7 @@
 
   // 「← 返回校园」：只在被地图抽屉挂载时出现（那时 PREFIX 非空），独立运行时按钮一直藏着。
   // 收件人是地图父页 —— 它收到 `aunt-exit` 就把抽屉收起来（Esc 那条路也仍然有效）。
+// 被校园地图嵌着时才显示"← 返回校园"按钮：点它通知父页面把抽屉收起来。
   if (PREFIX) {
     const backButton = $("#back-campus");
     if (backButton) {
@@ -239,6 +261,7 @@
     }
   }
 
+// 画一条聊天气泡：头像 / 名字 / 正文；有排行榜就画排行榜卡片，有推荐菜就画"菜品线索"卡片。
   function appendMessage(role, content, evidence = [], ranking = [], recommendations = [], emotion = "neutral") {
     const row = element("div", "message " + role);
     const displayName = localStorage.getItem("mpNickname") || state.user?.username || "我";
@@ -290,8 +313,10 @@
     return row;
   }
 
+// 把消息区滚到最底下。
   function scrollMessages() { messages.scrollTop = messages.scrollHeight; }
 
+// 发一句话给阿姨的核心函数：画用户气泡 → 请求 /api/chat → 画阿姨回复和表情/卡片 → 评分变了就刷新评分与详情；失败则撤回气泡并提示。
   async function sendMessage(value, contextStallId = null) {
     const text = value.trim();
     if (voiceActive) {
@@ -339,26 +364,31 @@
     }
   }
 
+// 聊天表单提交：点"发送"按钮或回车时触发。
   chatForm.addEventListener("submit", event => {
     event.preventDefault();
     sendMessage(chatInput.value);
   });
+// 输入框键盘：Enter 发送、Shift+Enter 换行、输入法组词时不抢。
   chatInput.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       sendMessage(chatInput.value);
     }
   });
+// 点示例问题按钮：直接发送那句示例。
   $("#suggestions").addEventListener("click", event => {
     const button = event.target.closest("button[data-prompt]");
     if (button) sendMessage(button.dataset.prompt);
   });
 
+// 显示或隐藏一行语音状态提示文字。
   function setVoiceStatus(message) {
     voiceStatus.textContent = message || "";
     voiceStatus.hidden = !message;
   }
 
+// 切换"正在听"的界面状态：麦克风按钮样式、读屏标签、输入框只读、发送按钮禁用。
   function setListening(active) {
     voiceActive = active;
     voiceButton.setAttribute("aria-pressed", String(active));
@@ -369,6 +399,7 @@
     $("#send-button").disabled = active || state.sending;
   }
 
+// 初始化浏览器自带语音识别（Web Speech API）：检查支持与安全上下文、配置中文识别、把识别结果填进输入框（不自动发送）、翻译错误提示，并绑定麦克风按钮。
   function setupVoiceInput() {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition || !window.isSecureContext) {
@@ -380,7 +411,9 @@
     recognition.lang = "zh-CN";
     recognition.continuous = false;
     recognition.interimResults = true;
+    // 识别开始时：提示正在听。
     recognition.onstart = () => setVoiceStatus("正在听… 说完后点击麦克风结束，识别文字会留在输入框。");
+    // 识别出文字时：把最终/临时结果拼起来填进输入框（不自动发送）。
     recognition.onresult = event => {
       const finalParts = [], interimParts = [];
       for (let i = 0; i < event.results.length; i++) {
@@ -393,6 +426,7 @@
       chatInput.value = [voiceBase, recognized].filter(Boolean).join(voiceBase && recognized ? " " : "").slice(0, 1000);
       setVoiceStatus(interimParts.length ? "正在识别… 文字会继续更新。" : "已识别，请核对后发送。");
     };
+    // 识别出错时：把浏览器错误码翻译成中文提示。
     recognition.onerror = event => {
       voiceHadError = true;
       const messages = {
@@ -404,6 +438,7 @@
       };
       setVoiceStatus(messages[event.error] || "语音识别未完成，请再试一次。");
     };
+    // 识别结束时：复位界面并提示用户核对文字。
     recognition.onend = () => {
       setListening(false);
       if (authScreen.hidden) {
@@ -411,6 +446,7 @@
         chatInput.focus();
       }
     };
+    // 点麦克风按钮：在"开始识别"和"结束识别"之间切换。
     voiceButton.addEventListener("click", () => {
       if (voiceActive) {
         recognition.stop();
@@ -430,6 +466,7 @@
     });
   }
 
+// 画当前食堂的楼层按钮，并选中默认楼层（学活默认 1F，其它默认第一层）。
   function renderFloors() {
     const buttons = $("#floor-buttons");
     buttons.replaceChildren();
@@ -444,6 +481,7 @@
     selectFloor((preferred || state.canteen.floors[0]).level);
   }
 
+// 清空右侧档口详情面板，回到"点一个窗口看看"的欢迎状态。
   function resetDetailPanel() {
     state.selectedStall = null;
     map.setSelected(null);
@@ -462,6 +500,7 @@
     renderStallList();
   }
 
+// 切换楼层：按钮高亮、让地图换层、更新平面图说明和来源链接、刷新本层菜品线索和评价摘要、清空详情。
   function selectFloor(level) {
     state.floor = state.canteen.floors.find(item => item.level === level);
     Array.from($("#floor-buttons").children).forEach((button, index) => {
@@ -484,11 +523,13 @@
     resetDetailPanel();
   }
 
+// 切换食堂下拉框：换当前食堂并重画楼层。
   $("#canteen-select").addEventListener("change", event => {
     state.canteen = state.catalog.canteens.find(item => item.id === event.target.value);
     renderFloors();
   });
 
+// 画本层档口按钮列表：名字 + 类型标记（已见档口 / 待定位线索 / 位置示意 / 分区）+ 评分或"暂无评价"。
   function renderStallList() {
     if (!state.floor) return;
     const list = $("#stall-list");
@@ -506,6 +547,7 @@
     }
   }
 
+// 画"本层有来源的菜品线索"列表：菜名、窗口、价格口径、原文链接。
   function renderFloorLeads() {
     const list = $("#floor-lead-list");
     list.replaceChildren();
@@ -530,6 +572,7 @@
     }
   }
 
+// 把一段"个人评价摘要（非评分）"画进指定容器，可带"基于 N 条"和最多 3 个来源链接；没内容返回 false。
   function appendReviewSummary(container, summary, heading) {
     const content = typeof summary === "string" ? summary : summary && (summary.summary || summary.text);
     if (!content) return false;
@@ -552,6 +595,7 @@
     return true;
   }
 
+// 画本层的评价摘要区（没有就隐藏）。
   function renderFloorReviewSummary() {
     const target = $("#floor-review-summary");
     target.replaceChildren();
@@ -560,6 +604,7 @@
   }
 
   let currentDetailTab = "menu";
+// 在"菜品 / 评价 / 排队"三个详情标签页之间切换显示。
   function showDetailTab(tab) {
     currentDetailTab = tab;
     $("#detail-tabs").querySelectorAll("button").forEach(button => {
@@ -570,16 +615,19 @@
       section.hidden = section.dataset.panel !== tab;
     });
   }
+// 点详情标签页按钮：切换标签。
   $("#detail-tabs").addEventListener("click", event => {
     const button = event.target.closest("button[data-detail-tab]");
     if (button) showDetailTab(button.dataset.detailTab);
   });
+// 点详情面板的 ×：关闭详情回到欢迎状态，窄屏滚回地图。
   $("#detail-close").addEventListener("click", () => {
     resetDetailPanel();
     if (matchMedia("(max-width: 970px)").matches) $("#map-view").scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"
     });
   });
+// 把一道菜的价格写成带口径的字符串：活动价带原价、历史价注明类型并加"现价待核"，没价就写"现价待核"。
   function dishPrice(dish) {
     if (dish.offer) return dish.offer.date + " 活动价 ¥" + dish.offer.promotionalPrice +
       (dish.offer.originalPrice != null ? " · 当期原价 ¥" + dish.offer.originalPrice : "");
@@ -592,6 +640,7 @@
     return dish.price == null ? "现价待核" : "资料价 ¥" + dish.price + " · 现价待核";
   }
 
+// 选中一个档口并加载详情：请求 /api/stalls/{id}，画出评分、菜单、评价、排队等；中途又选了别的档口就丢弃这次结果。
   async function selectStall(id) {
     state.selectedStall = id;
     map.setSelected(id);
@@ -731,6 +780,7 @@
     }
   }
 
+// 右侧"向窗口阿姨提问"表单提交：把问题发给阿姨，回答直接显示在右侧面板里。
   $("#detail-ask-form").addEventListener("submit", async event => {
     event.preventDefault();
     const id = state.selectedStall;
@@ -753,12 +803,15 @@
     map.sayAtStall(id, result.reply);
   });
 
+// 键盘按键 → 移动方向的对照表：方向键和 WASD 都能控制阿姨。
   const movementKeys = {
     arrowleft: "left", a: "left", arrowright: "right", d: "right",
     arrowup: "up", w: "up", arrowdown: "down", s: "down"
   };
+// 判断按键来源是不是输入框 / 按钮 / 链接等控件：是的话方向键让给输入，不控制阿姨。
   const editing = target => target instanceof Element &&
     !!target.closest("input,textarea,select,button,a,summary,[contenteditable='true']");
+// 全局键盘按下：方向键/WASD 走动，E 或空格交互，+/- 缩放，0/1 回 100%。
   document.addEventListener("keydown", event => {
     if (appScreen.hidden || editing(event.target)) return;
     const direction = movementKeys[event.key.toLowerCase()];
@@ -776,12 +829,16 @@
     if (event.key === "-" || event.key === "_") { event.preventDefault(); changeZoom(-.25); }
     if (event.key === "0" || event.key === "1") { event.preventDefault(); setZoom(1); }
   });
+// 全局键盘松开：停止对应方向的移动。
   document.addEventListener("keyup", event => {
     const direction = movementKeys[event.key.toLowerCase()];
     if (direction) map.setControl(direction, false);
   });
+// 窗口失焦时松开所有方向键，防止阿姨一直走。
   window.addEventListener("blur", () => map.clearControls());
+// 切到别的标签页时松开所有方向键。
   document.addEventListener("visibilitychange", () => { if (document.hidden) map.clearControls(); });
+// 屏幕方向键：按下立刻挪一步并持续移动，抬起/取消就停止。
   $("#control-pad").querySelectorAll("button[data-move]").forEach(button => {
     const direction = button.dataset.move;
     button.addEventListener("pointerdown", event => {
@@ -796,21 +853,27 @@
     button.addEventListener("lostpointercapture", release);
     button.addEventListener("click", event => { if (event.detail === 0) map.nudge(direction); });
   });
+// 点"查看邻近档口"按钮：交互最近档口，没靠近就提示。
   $("#interact-window").addEventListener("click", () => {
     if (!map.interact()) $("#map-walk-status").textContent = "再靠近一点窗口，或直接点击窗口查看。";
   });
+// 设置地图缩放比例，并把百分比显示在缩放标签上。
   function setZoom(value) {
     $("#map-zoom-label").textContent = Math.round(map.setZoom(value) * 100) + "%";
   }
+// 在当前缩放比例上加或减（给按钮、滚轮、键盘 +/- 用）。
   function changeZoom(delta) { setZoom(map.zoom + delta); }
+// 地图缩放按钮：放大 / 缩小 / 看全图。
   $("#map-zoom-in").addEventListener("click", () => changeZoom(.25));
   $("#map-zoom-out").addEventListener("click", () => changeZoom(-.25));
   $("#map-zoom-fit").addEventListener("click", () => setZoom(1));
+// 鼠标滚轮在地图上滚动：放大或缩小。
   $("#floor-map").addEventListener("wheel", event => {
     event.preventDefault();
     changeZoom(event.deltaY < 0 ? .25 : -.25);
   }, { passive: false });
 
+// 把来源编号画成一排可点击的来源链接（没有网址就画成文字）。
   function appendSourcePills(container, ids) {
     const wrapper = element("div", "detail-sources");
     ids.forEach(id => {
@@ -824,6 +887,7 @@
   }
 
   let lastAnimation = "";
+// 动画主循环（约每秒 60 次）：推进地图移动逻辑、按需重画地图和阿姨、同步行走提示文字。
   function animate(now) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mode = reduced ? "idle" : now < state.talkUntil ? "talk" : "idle";
@@ -842,6 +906,7 @@
     requestAnimationFrame(animate);
   }
 
+// 页面开场：初始化语音、启动动画循环、请求 /api/me 判断是否已登录，决定进主界面还是显示登录页。
   async function start() {
     setupVoiceInput();
     requestAnimationFrame(animate);

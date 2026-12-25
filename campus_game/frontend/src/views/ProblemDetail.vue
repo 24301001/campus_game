@@ -353,36 +353,38 @@ const loadProblem = async () => {
     }
     
     likeCount.value = Math.floor(Math.random() * 100) + 10
-    
-    try {
-      const noteRes = await getNoteList(route.params.id)
-      if (noteRes.data && Array.isArray(noteRes.data)) {
-        comments.value = noteRes.data.map(note => ({
-          id: note.id,
-          userId: note.userId,
-          username: note.nickname || note.username || '用户',
-          avatar: note.avatar,
-          content: note.content,
-          createTime: new Date(note.createTime).toLocaleString('zh-CN'),
-          likeCount: note.likeCount || 0,
-          isLiked: false
-        }))
-        commentCount.value = comments.value.length
-      } else {
-        comments.value = []
-        commentCount.value = 0
-      }
-    } catch (e) {
-      console.log('加载评论失败', e)
-      comments.value = []
-      commentCount.value = 0
-    }
+    await loadComments()
     
     nextTick(() => {
       initEditor()
     })
   } catch (e) {
     ElMessage.error('加载失败')
+  }
+}
+
+/** 只刷新讨论区，不动题面和编辑器（算法哥替他发完讨论后调） */
+const loadComments = async () => {
+  try {
+    const noteRes = await getNoteList(route.params.id)
+    if (noteRes.data && Array.isArray(noteRes.data)) {
+      comments.value = noteRes.data.map(note => ({
+        id: note.id,
+        userId: note.userId,
+        username: note.nickname || note.username || '用户',
+        avatar: note.avatar,
+        content: note.content,
+        createTime: new Date(note.createTime).toLocaleString('zh-CN'),
+        likeCount: note.likeCount || 0,
+        isLiked: false
+      }))
+      commentCount.value = comments.value.length
+    } else {
+      comments.value = []
+      commentCount.value = 0
+    }
+  } catch (e) {
+    console.log('加载评论失败', e)
   }
 }
 
@@ -681,8 +683,20 @@ async function startAgentWrite() {
   }
 }
 
+/** 算法哥在对话里收藏/取消收藏、发了讨论 → 当前题页立刻同步，不用手动刷新 */
+const onAgentAction = (event) => {
+  const payload = event.detail || {}
+  if (!payload || String(payload.problemId) !== String(route.params.id)) return
+  if (payload.type === 'collect') {
+    collected.value = !!payload.collected
+  } else if (payload.type === 'discussion') {
+    loadComments()
+  }
+}
+
 onMounted(async () => {
   // 先拿到语言列表（含默认模板与可用性），再加载题目 —— 否则编辑器会先按错误语言的模板初始化
+  window.addEventListener('agent-action', onAgentAction)
   await loadLanguages()
   await loadProblem()
   if (route.query.agentSolve) {
@@ -707,6 +721,7 @@ watch(() => route.params.id, (id, oldId) => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('agent-action', onAgentAction)
   if (editor) {
     editor.dispose()
   }

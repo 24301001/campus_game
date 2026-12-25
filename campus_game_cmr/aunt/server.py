@@ -25,9 +25,11 @@ from . import knowledge, tone
 
 
 BASE = Path(__file__).absolute().parent
+# 数据库文件位置
 DB_PATH = Path(os.environ.get("AUNT_DB_PATH", str(BASE / "data" / "aunt.sqlite3")))
 
 
+# 数据库连接小管家：打开 SQLite 连接并开启外键；正常结束就提交，出错就回滚，最后一定关闭。
 @contextmanager
 def db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -44,12 +46,14 @@ def db():
         connection.close()
 
 
+# 给旧版本的数据库表补上缺失的列。
 def _ensure_column(connection, table, name, definition):
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(%s)" % table).fetchall()}
     if name not in columns:
         connection.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, definition))
 
 
+# 初始化数据库：建好 users / sessions / conversations / messages / user_memory / reviews 六张表和索引，并把没有对话编号的老消息归进“早期对话”。
 def init_db():
     with db() as connection:
         connection.executescript(
@@ -125,6 +129,7 @@ def init_db():
                                (cursor.lastrowid, user_id))
 
 
+# 路径前缀剥离中间件：被挂在校园地图 /cmr 下时，把请求路径开头的 /cmr 去掉再交给路由，让本服务既能独立运行又能嵌在大地图里。
 class PrefixStrip:
     """把 `/cmr/...` 剥成 `/...` 的纯 ASGI 中间件（2026-10-11 · 接入像素校园大地图）。
 
@@ -142,10 +147,12 @@ class PrefixStrip:
        `get_path()` 找不到文件 ⇒ HTML 正常、CSS/图片全 404，而且**静默不报错**。
     """
 
+    # 构造：记住被包裹的应用和要剥离的前缀（默认 /cmr）。
     def __init__(self, app, prefix: str = "/cmr"):
         self.app = app
         self.prefix = prefix.rstrip("/")
 
+    # 每次请求进来先看路径是否以 /cmr 开头，是就剥掉前缀（path 和 raw_path 一起改），再交给内层应用。
     async def __call__(self, scope, receive, send):
         if scope["type"] in ("http", "websocket"):
             p = scope.get("path", "")
@@ -163,22 +170,26 @@ app.add_middleware(PrefixStrip, prefix="/cmr")
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 
+# 服务启动时自动执行：调用 init_db() 准备好数据库。
 @app.on_event("startup")
 def startup():
     init_db()
 
 
+# 注册 / 登录请求的格式检查表：用户名 2–24 字，密码 8–128 字。
 class Credentials(BaseModel):
     username: str = Field(min_length=2, max_length=24)
     password: str = Field(min_length=8, max_length=128)
 
 
+# 聊天请求的格式检查表：消息 1–1000 字，对话编号和当前档口编号可选。
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     conversation_id: Optional[int] = None
     context_stall_id: Optional[str] = None
 
 
+# 追问关键词：出现这些词、又没点名食堂/分区/菜时，就当作“接着上一句问”。
 FOLLOWUP_WORDS = (
     "多少钱", "价格", "价钱", "几元", "怎么卖", "几点", "营业", "开门", "关门",
     "在哪", "位置", "排队", "等多久", "好吃吗", "怎么样", "有吗", "卖什么",
@@ -186,6 +197,7 @@ FOLLOWUP_WORDS = (
 )
 
 
+# 判断这句话是不是没头没尾的追问：带有“多少钱 / 在哪 / 排队”等追问词，却没有点名任何食堂、分区或菜名。
 def is_followup_without_topic(message: str) -> bool:
     """这句话是不是"接着上一句问"：只说了多少钱/在哪，没点名哪家食堂、哪个档口。
 
@@ -198,6 +210,7 @@ def is_followup_without_topic(message: str) -> bool:
             and not knowledge.matched_dishes(message))
 
 
+# 给追问补上前文：如果是没头没尾的追问，就从同一对话最近几句里找上次提到的食堂/楼层/档口/菜名，拼到这句前面。
 def contextual_question(message: str, previous_messages) -> str:
     """Carry named food and venue into short follow-up questions only."""
     if not is_followup_without_topic(message):
@@ -232,10 +245,13 @@ def contextual_question(message: str, previous_messages) -> str:
 #   只从**这个人自己的提问**里统计：不调模型、不推理、不猜口味，写进去的都是
 #   他自己打出来的食堂名和菜名。别人看不到，删账号一起删。
 # ---------------------------------------------------------------------------
+# 老账号第一次用到长期记忆时，最多回扫最近 200 条自己的历史提问来补算。
 MEMORY_SCAN = 200          # 老账号第一次用到时，最多回扫这么多条自己的历史提问
+# “你还记得我吗 / 我是谁 / 我叫什么”这类回忆问题的识别关键词。
 RECALL_HINTS = ("还记得我", "记得我吗", "记得我吧", "还认得我", "我是谁", "我叫什么", "认识我吗")
 
 
+# 从一句话里认出三样东西：哪家食堂、哪个分区、哪道菜。
 def _memory_topics(text):
     """从一句话里认出他提到了哪家食堂、哪个档口、哪道菜。"""
     canteen = knowledge.find_canteen(text)
@@ -244,6 +260,7 @@ def _memory_topics(text):
     return canteen, zone_id, dishes
 
 
+# 把主题拼成一句人话，例如“明湖 1F 川湘风味 麻辣香锅”。
 def _topic_phrase(canteen, zone_id, dishes, text="") -> str:
     """拼成一句人话，例如「明湖 1F 川湘风味 麻辣香锅」。"""
     parts = []
@@ -259,6 +276,7 @@ def _topic_phrase(canteen, zone_id, dishes, text="") -> str:
     return " ".join(parts)
 
 
+# 往长期记忆“小纸条”上记一笔：总次数、首末时间、各食堂/分区/菜的计数和最近话题（纯计数，不猜口味）。
 def _absorb(memory: dict, text: str) -> dict:
     """把一句话记进小纸条。纯计数，不做任何推断。"""
     canteen, zone_id, dishes = _memory_topics(text)
@@ -283,6 +301,7 @@ def _absorb(memory: dict, text: str) -> dict:
     return memory
 
 
+# 给小纸条设上限：只保留问得最多的食堂 8 个、分区 12 个、菜 20 个，别越记越长。
 def _trim(memory: dict) -> dict:
     """纸条有上限：只留问得最多的几个，别让它越记越长。"""
     for key, cap in (("canteens", 8), ("zones", 12), ("dishes", 20)):
@@ -292,6 +311,7 @@ def _trim(memory: dict) -> dict:
     return memory
 
 
+# 把某个用户的小纸条存进数据库（已有就覆盖更新）。
 def save_memory(connection, user_id: int, memory: dict):
     connection.execute(
         "INSERT INTO user_memory(user_id,data_json,updated_at) VALUES(?,?,?) "
@@ -300,6 +320,7 @@ def save_memory(connection, user_id: int, memory: dict):
     )
 
 
+# 读出某个用户的小纸条；如果老账号还没有小纸条，就从他的历史提问回扫最多 200 条补算一份并保存。
 def load_memory(connection, user_id: int) -> dict:
     """读出这个人的小纸条；老账号第一次用就从自己的历史提问里补一份。
 
@@ -325,9 +346,11 @@ def load_memory(connection, user_id: int) -> dict:
     return memory
 
 
+# 每个账号在数据库里最多保留最近 600 条消息（约 300 轮问答）。
 MESSAGE_KEEP = 600     # 每个账号只留最近 600 条消息（约 300 轮问答）
 
 
+# 清理旧消息：每个账号只保留最近 600 条，更旧的从旧往新删掉。
 def prune_messages(connection, user_id):
     """聊得再多，库里也只留最近 MESSAGE_KEEP 条。
 
@@ -341,6 +364,7 @@ def prune_messages(connection, user_id):
     )
 
 
+# 把刚问的这句话记进小纸条（计数 → 瘦身 → 保存），返回更新后的记忆。
 def remember_message(connection, user_id: int, message: str, memory: dict) -> dict:
     """把刚问的这句话记进去（memory 是**问这句话之前**读出来的那份）。"""
     memory = _trim(_absorb(memory, message))
@@ -348,10 +372,12 @@ def remember_message(connection, user_id: int, message: str, memory: dict) -> di
     return memory
 
 
+# 判断用户是不是在问“你还记得我吗 / 我是谁”这类回忆问题。
 def is_recall_question(text: str) -> bool:
     return any(hint in text for hint in RECALL_HINTS)
 
 
+# 回答“你还记得我吗”：只报小纸条上数出来的真实账（问过几次、最常看的食堂、最近话题、常问的菜）。
 def recall_answer(memory: dict) -> str:
     """回答「你还记得我吗」。报的全是数出来的账，不猜。"""
     count = int(memory.get("n") or 0)
@@ -375,6 +401,7 @@ def recall_answer(memory: dict) -> str:
     return "".join(parts)
 
 
+# 把小纸条写成一行摘要文字，给前端展示用。
 def memory_text(memory: dict) -> str:
     """给接口看的一行摘要。"""
     count = int(memory.get("n") or 0)
@@ -396,12 +423,14 @@ def memory_text(memory: dict) -> str:
     return "；".join(parts) + "。"
 
 
+# 把密码加随机盐做 PBKDF2-SHA256 哈希（26 万轮），返回“盐:哈希”，数据库里不存明文密码。
 def password_hash(password: str, salt: Optional[bytes] = None) -> str:
     salt = salt or secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 260000)
     return salt.hex() + ":" + digest.hex()
 
 
+# 验证密码：用存好的盐把输入密码重新哈希一遍，再安全比较是否一致。
 def password_matches(password: str, saved: str) -> bool:
     try:
         salt_hex, _ = saved.split(":", 1)
@@ -410,12 +439,14 @@ def password_matches(password: str, saved: str) -> bool:
         return False
 
 
+# 来源检查：请求带了 Origin 头就必须和本站同源，否则返回 403。
 def check_origin(request: Request):
     origin = request.headers.get("origin")
     if origin and origin.rstrip("/") != str(request.base_url).rstrip("/"):
         raise HTTPException(403, "请求来源不匹配")
 
 
+# 从 aunt_session cookie 里认人：找未过期的登录会话，找不到就返回 401 让用户重新登录。
 def current_user(request: Request) -> sqlite3.Row:
     token = request.cookies.get("aunt_session")
     if not token:
@@ -431,6 +462,7 @@ def current_user(request: Request) -> sqlite3.Row:
     return row
 
 
+# 给用户签发 30 天有效的登录会话：随机 token 只把哈希存库，token 写进 HttpOnly Cookie，顺手清理过期会话。
 def set_session(response: Response, user_id: int, secure: bool):
     token = secrets.token_urlsafe(32)
     with db() as connection:
@@ -443,10 +475,12 @@ def set_session(response: Response, user_id: int, secure: bool):
                         secure=secure, samesite="strict", path="/")
 
 
+# 把秒级时间戳转成 ISO 格式的时间字符串，给前端显示。
 def iso(timestamp):
     return datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
 
 
+# 新建一段对话并返回它的编号。
 def create_conversation(connection, user_id, title="新对话"):
     now = time.time()
     cursor = connection.execute(
@@ -456,6 +490,7 @@ def create_conversation(connection, user_id, title="新对话"):
     return cursor.lastrowid
 
 
+# 找到或新建一段属于本人的对话：没给编号就取最近一段（没有就新建），给了编号但不是本人的就报 404。
 def require_conversation(connection, user_id, conversation_id):
     if conversation_id is None:
         row = connection.execute(
@@ -471,11 +506,13 @@ def require_conversation(connection, user_id, conversation_id):
     return row["id"]
 
 
+# 首页：返回 static/index.html 网页。
 @app.get("/")
 def index():
     return FileResponse(BASE / "static" / "index.html")
 
 
+# 探活接口：不登录、不查库，只回答 ok，供校园地图探针检查服务是否活着。
 @app.get("/api/health")
 def health():
     """给地图抽屉的 ctrProbe 当探针。
@@ -486,6 +523,7 @@ def health():
     return {"ok": True}
 
 
+# 注册接口：校验用户名格式、查重名、存哈希密码，并直接签发登录会话。
 @app.post("/api/register")
 def register(payload: Credentials, request: Request, response: Response):
     check_origin(request)
@@ -505,6 +543,7 @@ def register(payload: Credentials, request: Request, response: Response):
     return {"id": user_id, "username": username}
 
 
+# 登录接口：按用户名找用户并验证密码，成功就签发登录会话。
 @app.post("/api/login")
 def login(payload: Credentials, request: Request, response: Response):
     check_origin(request)
@@ -518,6 +557,7 @@ def login(payload: Credentials, request: Request, response: Response):
     return {"id": user["id"], "username": user["username"]}
 
 
+# 退出登录：删掉这次会话记录，并让浏览器删除会话 cookie。
 @app.post("/api/logout")
 def logout(request: Request, response: Response):
     check_origin(request)
@@ -530,18 +570,21 @@ def logout(request: Request, response: Response):
     return {"ok": True}
 
 
+# 返回当前登录用户是谁（id 和用户名）。
 @app.get("/api/me")
 def me(request: Request):
     user = current_user(request)
     return {"id": user["id"], "username": user["username"]}
 
 
+# 返回整本食堂资料目录（knowledge.CATALOG）给前端。
 @app.get("/api/canteens")
 def canteens(request: Request):
     current_user(request)
     return knowledge.CATALOG
 
 
+# 返回当前用户的所有对话（带每条的消息数），按最近更新排序。
 @app.get("/api/conversations")
 def conversations(request: Request):
     user = current_user(request)
@@ -556,6 +599,7 @@ def conversations(request: Request):
              "updatedAt": iso(row["updated_at"]), "messageCount": row["message_count"]} for row in rows]
 
 
+# 新建一段空白对话并返回编号和标题。
 @app.post("/api/conversations")
 def new_conversation(request: Request):
     check_origin(request)
@@ -565,6 +609,7 @@ def new_conversation(request: Request):
     return {"id": conversation_id, "title": "新对话"}
 
 
+# 返回某段对话的全部消息（含依据、排行榜、推荐卡片）。
 @app.get("/api/conversations/{conversation_id}/messages")
 def conversation_messages(conversation_id: int, request: Request):
     user = current_user(request)
@@ -582,6 +627,7 @@ def conversation_messages(conversation_id: int, request: Request):
             for row in rows]
 
 
+# 返回当前用户所有对话里的全部消息，按时间顺序摊平。
 @app.get("/api/history")
 def history(request: Request):
     user = current_user(request)
@@ -599,6 +645,7 @@ def history(request: Request):
             for row in rows]
 
 
+# 返回“阿姨记得我什么”：提问次数、最近话题、一行摘要文字和更新时间。
 @app.get("/api/memory")
 def memory_view(request: Request):
     """阿姨记得这位同学的什么。只读自己的，返回一句人话。"""
@@ -611,6 +658,7 @@ def memory_view(request: Request):
             "updatedAt": iso(memory["last_at"]) if memory.get("last_at") else None}
 
 
+# 让阿姨忘掉当前用户的小纸条（只删长期记忆，不动历史对话）。
 @app.delete("/api/memory")
 def memory_forget(request: Request):
     """让他忘掉这位同学（只删小纸条，历史对话还在，要删对话另有接口）。"""
@@ -621,6 +669,7 @@ def memory_forget(request: Request):
     return {"ok": True}
 
 
+# 给其他模块调用的取分函数：校验分区存在后计算它的加权口碑评分。
 def get_rating(stall_id: str) -> dict:
     if stall_id not in knowledge.ZONES:
         raise KeyError(stall_id)
@@ -629,18 +678,21 @@ def get_rating(stall_id: str) -> dict:
         return knowledge.rating_for(connection, stall_id)
 
 
+# 给其他模块调用的窗口清单：每个分区的资料和它所属的食堂、楼层。
 def list_windows(canteen_id: Optional[str] = None) -> list:
     return [{"stall": zone, "location": knowledge.ZONE_CONTEXT[zone_id]}
             for zone_id, zone in knowledge.ZONES.items()
             if canteen_id is None or knowledge.ZONE_CONTEXT[zone_id]["canteenId"] == canteen_id]
 
 
+# 行为层钩子：判断阿姨该不该在地图上出现——只在早/午/晚饭时间（7–9、11–14、17–20 点）返回真。
 def should_appear(at=None):
     """Behavior-layer hook: show the NPC during ordinary meal windows."""
     hour = (at or datetime.now()).hour
     return 7 <= hour < 9 or 11 <= hour < 14 or 17 <= hour < 20
 
 
+# 返回全部分区的评分，一次给前端。
 @app.get("/api/ratings")
 def ratings(request: Request):
     current_user(request)
@@ -648,6 +700,7 @@ def ratings(request: Request):
         return {zone_id: knowledge.rating_for(connection, zone_id) for zone_id in knowledge.ZONES}
 
 
+# 给校园大地图的图层摘要：每家食堂哪些分区有评分、有没有评价、平面图是否已核验。
 @app.get("/api/map-layer")
 def map_layer(request: Request):
     current_user(request)
@@ -663,6 +716,7 @@ def map_layer(request: Request):
     return result
 
 
+# 档口详情接口：返回位置、评分、本层口碑摘要、公开评价摘录、最近 3 小时排队和最近 20 条逐条评价。
 @app.get("/api/stalls/{stall_id}")
 def stall_details(stall_id: str, request: Request):
     current_user(request)
@@ -691,6 +745,7 @@ def stall_details(stall_id: str, request: Request):
             ]}
 
 
+# 聊天总入口：校验登录 → 找/建对话 → 用前文或小纸条补全追问 → 判断是否“还记得我吗” → 调 knowledge.answer → 再用 tone.respond 挑句子 → 存消息、更新小纸条、清理旧消息、自动起标题。
 @app.post("/api/chat")
 def chat(payload: ChatInput, request: Request):
     check_origin(request)
